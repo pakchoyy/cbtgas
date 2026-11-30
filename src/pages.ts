@@ -4266,7 +4266,7 @@ Jawaban: B
           '</div>' + (opts.length < 6 ? '<button type="button" id="addOpt" style="margin-top:4px">+ Tambah pilihan</button>' : '');
       }
       // Gambar pilihan diperkecil di browser (maks. 640 px) supaya ringan untuk HP siswa.
-      function shrinkImg(file) {
+      function shrinkImg(file, max = 640, limit = 280000) {
         return new Promise((ok, no) => {
           const rd = new FileReader();
           rd.onerror = () => no(new Error('Gagal membaca gambar.'));
@@ -4274,10 +4274,15 @@ Jawaban: B
             const im = new Image();
             im.onerror = () => no(new Error('File bukan gambar.'));
             im.onload = () => {
-              const sc = Math.min(1, 640 / Math.max(im.width, im.height));
-              const cv = document.createElement('canvas'); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
-              const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
-              let d = cv.toDataURL('image/png'); if (d.length > 200000) d = cv.toDataURL('image/jpeg', 0.85); if (d.length > 280000) d = cv.toDataURL('image/jpeg', 0.6);
+              // Foto HP (1–5 MB) diperkecil sampai muat batas server: turunkan kualitas JPEG, lalu ukurannya bila perlu.
+              let sc = Math.min(1, max / Math.max(im.width, im.height)), d = '';
+              for (let t = 0; t < 6; t++, sc *= 0.8) {
+                const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.width * sc)); cv.height = Math.max(1, Math.round(im.height * sc));
+                const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+                d = cv.toDataURL('image/png');
+                for (const q of [0.85, 0.7, 0.55]) { if (d.length <= limit) break; d = cv.toDataURL('image/jpeg', q); }
+                if (d.length <= limit) break;
+              }
               ok(d);
             };
             im.src = rd.result;
@@ -4392,10 +4397,10 @@ Jawaban: B
         if (w) { e.preventDefault(); wrapSel(e.target, w); }
       }));
       function showImg(src) { const p = $('eImgPrev'); p.hidden = !src; $('eImgDel').hidden = !src; if (src) p.src = src; $('eAfterBox').hidden = !src; }
-      $('eImg').addEventListener('change', (e) => {
+      $('eImg').addEventListener('change', async (e) => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        if (f.size > 290000) { alert('Gambar terlalu besar. Maksimal sekitar 290 KB.'); return; }
-        const rd = new FileReader(); rd.onload = () => { img = rd.result; showImg(img); }; rd.readAsDataURL(f);
+        // Gambar soal diperkecil otomatis (sisi terpanjang maks. 1200 px, < 380 KB) — dulu file > 290 KB ditolak.
+        try { img = await shrinkImg(f, 1200, 380000); showImg(img); } catch (x) { alert(x.message); }
       });
       $('eImgDel').onclick = () => { img = ''; showImg(''); };
       async function openEd(id) {
