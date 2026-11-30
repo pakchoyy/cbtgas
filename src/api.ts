@@ -704,7 +704,8 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
     // Label kategori bisa diganti: Benar/Salah, Sesuai/Tidak sesuai, Fakta/Opini, Ya/Tidak, dst.
     const cl = Array.isArray(body.cats) ? (body.cats as unknown[]).map((x) => String(x).trim().slice(0, 30)).filter(Boolean) : [];
     content = { text, statements, cats: cl.length === 2 ? cl : ["Benar", "Salah"] };
-    answer_key = { values };
+    // Cara menilai: bawaan = sebagian poin sesuai jumlah pernyataan yang benar; all_or_nothing = semua benar baru dapat poin (gaya TKA).
+    answer_key = body.all_or_nothing === true ? { values, all_or_nothing: true } : { values };
   } else if (type === "menjodohkan") {
     // Matching. left & right: string[]. pairs: array of [leftIdx, rightIdx] canonical.
     const left = Array.isArray(body.left) ? (body.left as string[]).filter(Boolean) : [];
@@ -1239,7 +1240,7 @@ function bodyFromStored(q: { type: string; content: Record<string, unknown>; ans
   else if (q.type === "benar_salah") b.correct = k.index === 0;
   else if (q.type === "pgk_centang") { b.options = ct.options; b.correct_indexes = k.correct; }
   else if (q.type === "isian") b.accepted = k.accepted;
-  else if (q.type === "pgk_kategori") { b.cats = ct.cats; b.statements = ct.statements; b.values = ((k.values as number[]) ?? []).map((v) => v === 0); }
+  else if (q.type === "pgk_kategori") { b.cats = ct.cats; b.statements = ct.statements; b.values = ((k.values as number[]) ?? []).map((v) => v === 0); if (k.all_or_nothing === true) b.all_or_nothing = true; }
   else if (q.type === "uraian") b.rubric = q.rubric;
   else if (q.type === "menjodohkan") {
     const left = (ct.left as string[]) ?? [], right = (ct.right as string[]) ?? [];

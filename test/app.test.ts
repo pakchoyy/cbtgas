@@ -618,3 +618,13 @@ test("soal diperbaiki saat ujian berjalan: versi naik, ping siswa melihatnya, ha
   const page2 = await (await w.call(`/s/take/${sid}`, { cookie })).text();
   assert.match(page2, /"rev":1/); assert.match(page2, /\(diperbaiki\)/);
 });
+
+test("B/S tabel: opsi 'semua harus benar' tersimpan & dikembalikan ke editor", async () => {
+  const w = await boot();
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const send = (p: string, body: unknown, method = "POST") => w.call(p, { ...json(body), method, cookie: staff });
+  const r = await jsonOf(await send("/api/questions", { type: "pgk_kategori", text: "Tentukan!", statements: ["a", "b", "c"], values: [true, true, false], all_or_nothing: true, points: 3 }));
+  assert.deepEqual((await w.open`select answer_key from question_keys where question_id = ${r.id}`)[0].answer_key, { values: [0, 0, 1], all_or_nothing: true });
+  const r2 = await jsonOf(await send("/api/questions", { type: "pgk_kategori", text: "Tentukan!", statements: ["a", "b"], values: [true, false], points: 2 }));
+  assert.deepEqual((await w.open`select answer_key from question_keys where question_id = ${r2.id}`)[0].answer_key, { values: [0, 1] });
+});

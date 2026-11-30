@@ -4297,6 +4297,7 @@ Jawaban: B
           const st = ct.statements || ['', '', ''], vs = k.values || [];
           const cs = (ct.cats || ['Benar', 'Salah']).join(' / ');
           b.innerHTML = '<label for="eCats">Pilihan kategori</label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+            '<label for="eAon">Cara memberi nilai</label><select id="eAon"><option value="">Poin sebagian: tiap pernyataan benar mendapat bagian poin</option><option value="1"' + (k.all_or_nothing ? ' selected' : '') + '>Semua harus benar (gaya TKA): salah satu salah = 0 poin</option></select>' +
             '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0)).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
         }
         else if (type === 'menjodohkan') {
@@ -4455,6 +4456,7 @@ Jawaban: B
         if (type === 'pgk_kategori') {
           const rows = [...document.querySelectorAll('#sts .srow')].map((r) => [r.querySelector('input').value.trim(), r.querySelector('[aria-pressed="true"]').dataset.b === '0']).filter(([t]) => t);
           b.statements = rows.map((r) => r[0]); b.values = rows.map((r) => r[1]); b.cats = $('eCats').value.split(' / ');
+          b.all_or_nothing = $('eAon').value === '1';
         }
         if (type === 'menjodohkan') { const rows = c.left.map((l, j) => [l, c.right[j]]).filter(([l, r]) => l && r); b.left = rows.map((r) => r[0]); b.right = rows.map((r) => r[1]); }
         const next = e.submitter && e.submitter.id === 'edNext';
