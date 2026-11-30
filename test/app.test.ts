@@ -604,3 +604,17 @@ test("hitung ulang nilai setelah kunci diperbaiki: nilai siswa yang sudah mengum
   // dijalankan lagi: tidak ada yang berubah
   assert.equal((await jsonOf(await w.call("/api/exams/E/regrade", { ...json({}), cookie: staff }))).changed, 0);
 });
+
+test("soal diperbaiki saat ujian berjalan: versi naik, ping siswa melihatnya, halaman soal berisi versi baru", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/s/login", json({ username: "siswa1", pin: "123456" })));
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  const page1 = await (await w.call(`/s/take/${sid}`, { cookie })).text();
+  assert.match(page1, /"rev":0/);
+  assert.equal((await jsonOf(await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie }))).rev, 0);
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  await w.call("/api/questions/q1", { method: "PATCH", headers: { "Content-Type": "application/json", Cookie: staff }, body: JSON.stringify({ type: "pg", text: "1+1 berapa? (diperbaiki)", options: ["1", "2", "3"], correct: 1 }) });
+  assert.equal((await jsonOf(await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie }))).rev, 1);
+  const page2 = await (await w.call(`/s/take/${sid}`, { cookie })).text();
+  assert.match(page2, /"rev":1/); assert.match(page2, /\(diperbaiki\)/);
+});

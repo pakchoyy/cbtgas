@@ -1021,7 +1021,7 @@ student.get("/s/take/:sid", async (c) => {
     const s = await tx`
       select es.id, es.status, es.deadline_at, es.question_order,
              es.violation_count, es.paused_at, es.lock_count,
-             e.title, e.anticheat_level, e.lock_after_violations,
+             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev,
              (select logo_key is not null from schools where id = es.school_id) as has_logo
       from exam_sessions es join exams e on e.id = es.exam_id
       where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
@@ -1087,6 +1087,7 @@ student.get("/s/take/:sid", async (c) => {
       has_logo: (sess as unknown as { has_logo: boolean }).has_logo,
       violations: sess.violation_count, locks: (sess as unknown as { lock_count: number }).lock_count,
       paused_at: (sess as unknown as { paused_at: string | null }).paused_at,
+      rev: Number((sess as unknown as { content_rev: number }).content_rev) || 0,
     };
   });
   if (!data) return c.notFound();
@@ -1094,7 +1095,7 @@ student.get("/s/take/:sid", async (c) => {
   if ("locked" in data) return c.html(page(data.title!, lockedCard(data.title!, sessionId)));
 
   const payload = JSON.stringify({
-    sessionId, deadline: data.deadline,
+    sessionId, deadline: data.deadline, rev: data.rev,
     questions: data.questions, answers: data.answers, flags: data.flags,
     anticheat: data.anticheat, limit: data.limit, violations: data.violations, locks: data.locks,
     paused_at: data.paused_at,
@@ -1657,10 +1658,25 @@ student.get("/s/take/:sid", async (c) => {
           const r = await fetch('/s/take/' + D.sessionId + '/ping', { method:'POST', credentials:'same-origin' });
           if (r.ok) { const j = await r.json().catch(() => ({}));
             if (typeof j.staff_msgs === 'number') { if (staffMsgs >= 0 && j.staff_msgs > staffMsgs) { if (document.getElementById('chat').hidden) chatBadge.hidden = false; pollChat(); } staffMsgs = j.staff_msgs; }
+            if (typeof j.rev === 'number' && typeof D.rev === 'number' && j.rev !== D.rev) refreshQuestions();
             if (typeof j.paused === 'boolean' && j.paused !== isPaused) { isPaused = j.paused; applyPause(); if (!isPaused && j.deadline) { D.deadline = j.deadline; dl = new Date(D.deadline).getTime(); } }
           }
         } catch(_) {}
         setTimeout(heartbeat, 30000);
+      }
+      // Guru memperbaiki soal saat ujian berjalan: ambil soal terbaru di belakang layar dan tampilkan ulang
+      // (tanpa memuat ulang halaman, supaya tidak keluar layar penuh). Jawaban yang sudah dipilih tetap.
+      async function refreshQuestions() {
+        try {
+          const r = await fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' });
+          if (!r.ok || r.redirected) return;
+          const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+          const nd = JSON.parse(doc.getElementById('data').textContent);
+          const byId = new Map(nd.questions.map((q) => [q.id, q]));
+          Q.forEach((q, k) => { const n = byId.get(q.id); if (n) Q[k] = n; });
+          D.rev = nd.rev; render();
+          toast('Soal diperbarui oleh guru. Jawabanmu tetap tersimpan.', 'info');
+        } catch (_) {}
       }
       heartbeat();
 
@@ -1838,17 +1854,17 @@ student.post("/s/take/:sid/ping", async (c) => {
   // Baca status dulu; last_seen_at ditulis paling sering sekali per ~55 detik (cukup untuk "online" = sinyal 2 menit terakhir).
   // Dulu setiap ping (tiap 20 dtk) menulis ke database: penyumbang terbesar kuota tulis D1 saat ujian.
   const row = await withTenant(sql, { schoolId: stu.sid, role: "student", userId: stu.uid }, async (tx) => {
-    const r = await tx`select es.last_seen_at, es.paused_at, es.deadline_at,
+    const r = await tx`select es.last_seen_at, es.paused_at, es.deadline_at, (select content_rev from exams where id = es.exam_id) as rev,
          cast((select count(*) from exam_messages m where m.session_id = es.id and m.from_role = 'staff') as integer) as staff_msgs
        from exam_sessions es where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
     if (r.length === 0) return null;
-    const x = r[0] as { last_seen_at: string | Date | null; paused_at: string | null; deadline_at: string; staff_msgs: number };
+    const x = r[0] as { last_seen_at: string | Date | null; paused_at: string | null; deadline_at: string; staff_msgs: number; rev: number };
     const seen = x.last_seen_at ? new Date(x.last_seen_at).getTime() : 0;
     if (!(Date.now() - seen < 55_000)) await tx`update exam_sessions set last_seen_at = now() where id = ${sessionId} and student_id = ${stu.uid}`;
     return x;
   });
   if (!row) return c.json({ ok: true });
-  return c.json({ ok: true, paused: !!row.paused_at, deadline: row.deadline_at, staff_msgs: row.staff_msgs });
+  return c.json({ ok: true, paused: !!row.paused_at, deadline: row.deadline_at, staff_msgs: row.staff_msgs, rev: Number(row.rev) || 0 });
 });
 
 // Anti-cheat: catat pelanggaran, naikkan counter, lock sesi bila mencapai

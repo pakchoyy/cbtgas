@@ -1569,6 +1569,8 @@ api.patch("/api/questions/:id", async (c) => {
     if ("error" in q) return q;
     await tx`update questions set type = ${q.type}, content = ${q.content as unknown as string}, points = ${q.points},
                category_id = ${q.categoryId}, passage_id = ${q.passageId}, updated_at = now() where id = ${id}`;
+    // Ujian yang memakai soal ini: naikkan versi isi supaya layar siswa yang sedang mengerjakan memperbarui sendiri.
+    await tx`update exams set content_rev = content_rev + 1 where id in (select exam_id from exam_questions where question_id = ${id})`;
     await tx`insert into question_keys (question_id, school_id, answer_key, rubric)
              values (${id}, ${s.sid}, ${q.answer_key as unknown as string}, ${q.rubric})
              on conflict (question_id) do update set answer_key = excluded.answer_key, rubric = excluded.rubric`;

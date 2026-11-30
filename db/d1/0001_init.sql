@@ -186,6 +186,7 @@ CREATE TABLE exams (
   ends_at    text,
   status     text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','open','closed')),
   created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  content_rev integer NOT NULL DEFAULT 0,  -- naik tiap soal ujian ini diubah; layar siswa memuat ulang soal bila berbeda
   CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
 );
 
