@@ -1156,6 +1156,30 @@ api.post("/api/sessions/:sid/manual-score", async (c) => {
   return c.json(out);
 });
 
+// Hitung ulang nilai siswa yang sudah mengumpulkan (mis. kunci jawaban diperbaiki saat/sesudah ujian).
+// Diproses 8 sesi per permintaan (batas query D1 per permintaan); klien memanggil ulang dengan "after" sampai selesai.
+// Nilai uraian yang sudah diberi guru tetap dipakai (tersimpan di jawaban).
+api.post("/api/exams/:id/regrade", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "Pengawas tidak boleh mengubah nilai." }, 403);
+  const examId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({})) as { after?: string };
+  const after = typeof body.after === "string" ? body.after : "";
+  const sql = connectDb(c.env);
+  const out = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const rows = await tx`select es.id, es.student_id, sc.final_score from exam_sessions es left join scores sc on sc.session_id = es.id
+      where es.exam_id = ${examId} and es.status in ('submitted','expired') and es.id > ${after} order by es.id limit 8`;
+    let changed = 0;
+    for (const r of rows as unknown as Array<{ id: string; student_id: string; final_score: string | number | null }>) {
+      const sc = await writeScore(tx, r.id, examId, r.student_id, s.sid);
+      if (r.final_score == null || Math.abs(Number(r.final_score) - sc.score) > 0.001) changed++;
+    }
+    const last = (rows as unknown as Array<{ id: string }>).at(-1)?.id ?? null;
+    return { done: rows.length, changed, next: rows.length === 8 ? last : null };
+  });
+  return c.json(out);
+});
+
 // Publikasikan bank soal: pilih kategori (atau semua), buat shared_banks
 // dengan slug URL-safe. Siapa saja bisa unduh via /public/banks/:slug.
 api.post("/api/shared-banks", async (c) => {

@@ -2177,6 +2177,7 @@ pages.get("/app/exams/:id", async (c) => {
         <button type="button" id="xlsBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Unduh nilai (Excel)</button>
         ${needsManual && sess.role !== "proctor" ? `<a class="btn primary" href="/app/exams/${esc(examId)}/uraian"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nilai uraian</a>` : ""}
         <button type="button" id="waRekap"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.7-5A9 9 0 1 1 8 19.3zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a4 4 0 0 1-2-2l1-1-1-2z"/></svg>Bagikan rekap ke WA</button>
+        ${sess.role !== "proctor" ? `<button type="button" id="regrade" title="Pakai kunci jawaban terbaru untuk semua siswa yang sudah mengumpulkan"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>Hitung ulang nilai</button>` : ""}
         <a class="btn" href="/app/exams/${esc(examId)}/certs"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 13.5 7 21l5-3 5 3-1.5-7.5"/></svg>Sertifikat</a>
         <a class="btn" href="/app/exams/${esc(examId)}/items"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Analisis soal</a>
         <a class="btn" href="/app/exams/${esc(examId)}/admin?doc=hadir"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4"/></svg>Daftar hadir &amp; berita acara</a>
@@ -2198,6 +2199,23 @@ pages.get("/app/exams/:id", async (c) => {
       document.getElementById('waShare').onclick = () => wa('📢 *' + XD.title + '*\\n' + XD.kind + ' · ' + XD.dur + ' menit' + (XD.cls.length ? '\\nKelas: ' + XD.cls.join(', ') : '') +
         (XD.when ? '\\n🗓 ' + XD.when : '') + '\\n\\nMasuk di: ' + location.origin + '/s/login\\nPakai username dan PIN masing-masing.' +
         (XD.token ? '\\n🔑 Token diberikan pengawas di ruangan.' : '') + '\\n\\nSemangat! 💪');
+      document.getElementById('regrade')?.addEventListener('click', async (e) => {
+        const b = e.currentTarget, label = b.innerHTML;
+        if (!(await ask('Hitung ulang nilai semua siswa yang sudah mengumpulkan dengan kunci jawaban terbaru? Nilai uraian yang sudah diberi guru tetap dipakai.', 'Hitung ulang'))) return;
+        b.disabled = true;
+        let after = '', total = 0, changed = 0;
+        try {
+          for (;;) {
+            const r = await fetch('/api/exams/${esc(examId)}/regrade', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ after }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+            total += j.done; changed += j.changed; b.textContent = 'Menghitung… ' + total + ' siswa';
+            if (!j.next) break; after = j.next;
+          }
+          toast('Selesai: ' + total + ' siswa dihitung ulang, ' + changed + ' nilai berubah.', 'ok'); setTimeout(() => softReload(), 800);
+        } catch (x) { toast('Gagal menghitung ulang: ' + x.message + (total ? ' (' + total + ' siswa sudah diproses)' : ''), 'err'); }
+        b.disabled = false; b.innerHTML = label;
+      });
       document.getElementById('waRekap').onclick = () => {
         const sc = XD.scores.map((r) => r.final_score).filter((v) => v != null).map(Number);
         const avg = sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : '-';

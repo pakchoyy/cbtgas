@@ -585,3 +585,22 @@ test("tampilan sertifikat: disimpan per sekolah, dipakai di sertifikat siswa; pe
   const g = await (await w.call("/app/exams/E/certs", { cookie: staff })).text();
   assert.match(g, /id="ed"/);
 });
+
+test("hitung ulang nilai setelah kunci diperbaiki: nilai siswa yang sudah mengumpulkan ikut berubah", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/s/login", json({ username: "siswa1", pin: "123456" })));
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  await w.call(`/s/take/${sid}/answers`, { ...json({ answers: [{ question_id: "q1", index: 2 }] }), cookie }); // kunci lama: 1 -> salah
+  await w.call(`/s/take/${sid}/submit`, { method: "POST", cookie });
+  const before = Number((await w.open`select final_score from scores where session_id = ${sid}`)[0].final_score);
+  // guru memperbaiki kunci q1 menjadi pilihan ke-3 (index 2)
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const patch = await w.call("/api/questions/q1", { method: "PATCH", headers: { "Content-Type": "application/json", Cookie: staff }, body: JSON.stringify({ type: "pg", text: "1+1?", options: ["1", "2", "3"], correct: 2 }) });
+  assert.equal(patch.status, 200);
+  const j = await jsonOf(await w.call("/api/exams/E/regrade", { ...json({}), cookie: staff }));
+  assert.deepEqual([j.done, j.changed, j.next], [1, 1, null]);
+  const after = Number((await w.open`select final_score from scores where session_id = ${sid}`)[0].final_score);
+  assert.ok(after > before, `nilai naik setelah kunci diperbaiki: ${before} -> ${after}`);
+  // dijalankan lagi: tidak ada yang berubah
+  assert.equal((await jsonOf(await w.call("/api/exams/E/regrade", { ...json({}), cookie: staff }))).changed, 0);
+});
