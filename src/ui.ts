@@ -59,7 +59,7 @@ export const SITE_FOOTER = `
     <nav class="sf-col" aria-label="Produk"><h4>Produk</h4>
       <a href="/demo">Coba demo</a><a href="/s/login">Masuk siswa</a><a href="/auth/google/start?mode=register">Daftar sekolah</a></nav>
     <nav class="sf-col" aria-label="Bantuan"><h4>Bantuan</h4>
-      <a href="${GROUP_OR_HELP}" target="_blank" rel="noopener">Gabung grup WA (diskusi, kritik &amp; saran)</a><a href="${HELP_WA}" target="_blank" rel="noopener">Perlu bantuan? Chat admin</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
+      <a href="${GROUP_OR_HELP}" target="_blank" rel="noopener">Grup WA diskusi &amp; saran</a><a href="${HELP_WA}" target="_blank" rel="noopener">Perlu bantuan? Chat admin</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
   </div>
   <div class="sf-bot"><span>© CBT Yuk by <a href="${TIKTOK}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${TIKTOK_ICON} pak.choyy</a></span><span>Dibuat untuk sekolah Indonesia</span></div>
 </footer>`;
@@ -331,7 +331,9 @@ export const SHARED_CSS = `
   .sf-in { max-width: 1040px; margin: 0 auto; padding: 36px 20px 20px; display:grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 24px; }
   .sf-brand p { font-size:14px; margin: 10px 0 0; max-width: 36ch; }
   .sf-col h4 { color: var(--fg); font-size:14px; margin: 4px 0 8px; }
-  .sf-col a { display:block; color: var(--mut); text-decoration:none; font-size:14px; padding: 5px 0; }
+  .sf-col a { display:flex; align-items:center; min-height: 44px; color: var(--mut); text-decoration:none; font-size:14px; padding: 2px 0; line-height: 1.35; }
+  .sf-col a:focus-visible, .sf-bot a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+  .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; }
   .sf-col a:hover { color: var(--brand); }
   .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; }
   @media (max-width: 640px) { .sf-in { grid-template-columns: 1fr 1fr; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
