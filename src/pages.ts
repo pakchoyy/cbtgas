@@ -4298,7 +4298,18 @@ Jawaban: B
           rd.readAsDataURL(file);
         });
       }
-      document.addEventListener('change', (e) => { if (e.target.id !== 'eCats') return; const L = catL(); document.querySelectorAll('#sts .bs2').forEach((g) => { g.children[0].textContent = L[0]; g.children[1].textContent = L[1]; }); });
+      document.addEventListener('change', async (e) => { if (e.target.id !== 'eCats') return;
+        const sel = e.target;
+        if (sel.value === '__own') {
+          const prev = sel.dataset.prev || 'Benar / Salah';
+          const v = await askText('Tulis dua label, pisahkan dengan garis miring /', 'mis. Denotatif / Konotatif');
+          const parts = (v || '').split('/').map((x) => x.trim()).filter(Boolean);
+          if (parts.length !== 2) { if (v) toast('Isi tepat dua label, mis. Denotatif / Konotatif', 'err'); sel.value = prev; return; }
+          const val = parts.map((x) => x.slice(0, 30)).join(' / ');
+          if (![...sel.options].some((o) => o.value === val)) { const o = document.createElement('option'); o.textContent = val; o.value = val; sel.insertBefore(o, sel.querySelector('[value="__own"]')); }
+          sel.value = val;
+        }
+        sel.dataset.prev = sel.value; const L = catL(); document.querySelectorAll('#sts .bs2').forEach((g) => { g.children[0].textContent = L[0]; g.children[1].textContent = L[1]; }); });
       const catL = () => { const e = $('eCats'); return e ? e.value.split(' / ') : ['Benar', 'Salah']; };
       const srow = (t, v, L) => { L = L || catL(); return '<div class="srow"><input value="' + esc(t) + '" placeholder="Pernyataan"><div class="seg bs2"><button type="button" data-b="0" aria-pressed="' + (v === 0) + '">' + esc(L[0]) + '</button><button type="button" data-b="1" aria-pressed="' + (v === 1) + '">' + esc(L[1]) + '</button></div><button type="button" class="rm" aria-label="Hapus">✕</button></div>'; };
       function body(type, k, ct) {
@@ -4311,7 +4322,7 @@ Jawaban: B
         else if (type === 'pgk_kategori') {
           const st = ct.statements || ['', '', ''], vs = k.values || [];
           const cs = (ct.cats || ['Benar', 'Salah']).join(' / ');
-          b.innerHTML = '<label for="eCats">Label pilihan <span class="muted">(mis. Sesuai / Tidak sesuai)</span></label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].concat(['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].includes(cs) ? [] : [cs]).map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>' +
+          b.innerHTML = '<label for="eCats">Label pilihan <span class="muted">(mis. Sesuai / Tidak sesuai)</span></label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Denotatif / Konotatif', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].concat(['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat', 'Denotatif / Konotatif'].includes(cs) ? [] : [cs]).map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '<option value="__own">✎ Tulis sendiri…</option></select>' +
             '<label for="eAon">Cara memberi nilai</label><select id="eAon"><option value="">Poin sebagian: tiap pernyataan benar mendapat bagian poin</option><option value="1"' + (k.all_or_nothing ? ' selected' : '') + '>Semua harus benar (gaya TKA): salah satu salah = 0 poin</option></select>' +
             '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0, cs.split(' / '))).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
         }
