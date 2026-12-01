@@ -4046,7 +4046,7 @@ Jawaban: B
     </style>
     <script>
       const D = ${data};
-      const TYPES = [['pg','Pilihan ganda'],['pgk_centang','PG kompleks'],['benar_salah','Benar / Salah'],['pgk_kategori','B/S tabel'],['isian','Isian singkat'],['uraian','Uraian'],['menjodohkan','Menjodohkan']];
+      const TYPES = [['pg','Pilihan ganda'],['pgk_centang','PG kompleks'],['benar_salah','Benar / Salah'],['pgk_kategori','Tabel kategori (B/S, Sesuai/Tidak)'],['isian','Isian singkat'],['uraian','Uraian'],['menjodohkan','Menjodohkan']];
       const TL = Object.fromEntries(TYPES.concat([['simulasi','Simulasi'],['dinamis_hitung','Hitung dinamis']]));
       const CAT = Object.fromEntries(D.cats.map((c) => [c.id, c.name]));
       const L = 'ABCDEF';
@@ -4123,7 +4123,7 @@ Jawaban: B
         if (q.type === 'pg' || q.type === 'benar_salah') return '<ul>' + o.map((x, j) => '<li class="' + (k.index === j ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + oimg(j) + '</span></li>').join('') + '</ul>';
         if (q.type === 'pgk_centang') return '<ul>' + o.map((x, j) => '<li class="' + ((k.correct || []).includes(j) ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + oimg(j) + '</span></li>').join('') + '</ul>';
         if (q.type === 'isian') return '<ul><li class="ok"><b>✓</b><span>' + esc((k.accepted || []).join(' / ')) + '</span></li></ul>';
-        if (q.type === 'pgk_kategori') return '<ul>' + (q.content.statements || []).map((x, j) => '<li class="ok"><b>' + ((k.values || [])[j] === 0 ? 'B' : 'S') + '</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
+        if (q.type === 'pgk_kategori') return '<ul>' + (q.content.statements || []).map((x, j) => '<li class="ok"><b>' + esc(((q.content.cats || ['B', 'S'])[(k.values || [])[j] === 0 ? 0 : 1]) || '') + '</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
         if (q.type === 'menjodohkan') return '<ul>' + (k.pairs || []).map(([a, b]) => '<li><b>' + (a + 1) + '.</b><span>' + fmtText(q.content.left[a]) + ' → ' + fmtText(q.content.right[b]) + '</span></li>').join('') + '</ul>';
         if (q.type === 'uraian') return '<p class="hint">Dinilai manual oleh guru.</p>';
         return '';
@@ -4293,7 +4293,9 @@ Jawaban: B
           rd.readAsDataURL(file);
         });
       }
-      const srow = (t, v) => '<div class="srow"><input value="' + esc(t) + '" placeholder="Pernyataan"><div class="seg bs2"><button type="button" data-b="0" aria-pressed="' + (v === 0) + '">B</button><button type="button" data-b="1" aria-pressed="' + (v === 1) + '">S</button></div><button type="button" class="rm" aria-label="Hapus">✕</button></div>';
+      document.addEventListener('change', (e) => { if (e.target.id !== 'eCats') return; const L = catL(); document.querySelectorAll('#sts .bs2').forEach((g) => { g.children[0].textContent = L[0]; g.children[1].textContent = L[1]; }); });
+      const catL = () => { const e = $('eCats'); return e ? e.value.split(' / ') : ['Benar', 'Salah']; };
+      const srow = (t, v, L) => { L = L || catL(); return '<div class="srow"><input value="' + esc(t) + '" placeholder="Pernyataan"><div class="seg bs2"><button type="button" data-b="0" aria-pressed="' + (v === 0) + '">' + esc(L[0]) + '</button><button type="button" data-b="1" aria-pressed="' + (v === 1) + '">' + esc(L[1]) + '</button></div><button type="button" class="rm" aria-label="Hapus">✕</button></div>'; };
       function body(type, k, ct) {
         const b = $('eBody'); k = k || {}; ct = ct || {};
         if (type === 'pg') b.innerHTML = optRows(ct.options || ['', '', '', ''], typeof k.index === 'number' ? [k.index] : [], false, ct.option_images);
@@ -4304,9 +4306,9 @@ Jawaban: B
         else if (type === 'pgk_kategori') {
           const st = ct.statements || ['', '', ''], vs = k.values || [];
           const cs = (ct.cats || ['Benar', 'Salah']).join(' / ');
-          b.innerHTML = '<label for="eCats">Pilihan kategori</label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+          b.innerHTML = '<label for="eCats">Label pilihan <span class="muted">(mis. Sesuai / Tidak sesuai)</span></label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].concat(['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].includes(cs) ? [] : [cs]).map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>' +
             '<label for="eAon">Cara memberi nilai</label><select id="eAon"><option value="">Poin sebagian: tiap pernyataan benar mendapat bagian poin</option><option value="1"' + (k.all_or_nothing ? ' selected' : '') + '>Semua harus benar (gaya TKA): salah satu salah = 0 poin</option></select>' +
-            '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0)).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
+            '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0, cs.split(' / '))).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
         }
         else if (type === 'menjodohkan') {
           const L2 = ct.left || ['', '', ''], pairs = k.pairs || [];
