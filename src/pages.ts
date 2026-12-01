@@ -482,7 +482,12 @@ const DOC_PARSER_JS = `
             const t = m[2].trim(), bold = /^\\*\\*[^*]+\\*\\*$/.test(t);
             cur.opts.push(bold ? t.slice(2, -2) : t); (cur.mk = cur.mk || []).push(mk3 ? 2 : bold ? 1 : 0); continue; }
           // Benar/Salah tabel: "Pernyataan ... (B)" atau "(Salah)".
-          if ((m = l.match(/^[-•*]?\\s*(.+?)\\s*\\((B|S|Benar|Salah)\\)\\s*$/i))) { (cur.stmts = cur.stmts || []).push([m[1], /^b/i.test(m[2])]); continue; }
+          // Juga "(Sesuai)/(Tidak Sesuai)/(TS)", "(Fakta)/(Opini)", "(Ya)/(Tidak)": label tabel ikut terbawa.
+          if ((m = l.match(/^[-•*]?\\s*(.+?)\\s*\\((B|S|Benar|Salah|Sesuai|Tidak\\s*Sesuai|TS|Fakta|Opini|Ya|Tidak)\\)\\s*$/i))) {
+            const v = m[2].toLowerCase().replace(/\\s+/g, ' ');
+            const kind = /sesuai|^ts$/.test(v) ? ['Sesuai', 'Tidak sesuai'] : /fakta|opini/.test(v) ? ['Fakta', 'Opini'] : /^(ya|tidak)$/.test(v) ? ['Ya', 'Tidak'] : null;
+            if (kind) cur.cats = kind;
+            (cur.stmts = cur.stmts || []).push([m[1], v]); continue; }
           // Menjodohkan: "Kiri -> Kanan" (juga =>, →).
           if ((m = l.match(/^[-•*]?\\s*(.+?)\\s+(?:->|=>|→)\\s+(.+)$/))) { (cur.pairs = cur.pairs || []).push([m[1], m[2]]); continue; }
           if ((m = l.match(/^(?:poin|skor|bobot|nilai)\\s*[:=]\\s*(\\d+(?:[.,]\\d+)?)\\s*$/i))) { cur.pts = +m[1].replace(',', '.'); continue; }
@@ -501,7 +506,7 @@ const DOC_PARSER_JS = `
           // Poin: "Poin: 5" di soal > bobot per tipe di dokumen > 1.
           const pt = (k) => c.pts > 0 ? c.pts : bobot[k] > 0 ? bobot[k] : 1;
           const q = { row: j + 1, text: c.text.trim(), points: pt('pg') };
-          if (c.stmts && c.stmts.length >= 2) { q.type = 'pgk_kategori'; q.statements = c.stmts.map((x) => x[0]); q.values = c.stmts.map((x) => x[1]); return [q, '']; }
+          if (c.stmts && c.stmts.length >= 2) { q.type = 'pgk_kategori'; q.statements = c.stmts.map((x) => x[0]); q.values = c.stmts.map((x) => (c.cats && c.cats[0] === 'Sesuai' ? /^(s|sesuai)$/ : /^(b|benar|sesuai|fakta|ya)$/).test(x[1])); if (c.cats) q.cats = c.cats; return [q, '']; }
           if (c.pairs && c.pairs.length >= 2) { q.type = 'menjodohkan'; q.left = c.pairs.map((x) => x[0]); q.right = c.pairs.map((x) => x[1]); return [q, '']; }
           if (c.opts.length >= 2) {
             const letters = ans.toUpperCase().split(/[\\s,;]+/).filter((x) => /^[A-E]$/.test(x)).map((x) => L.indexOf(x));
