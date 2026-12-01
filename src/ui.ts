@@ -336,7 +336,7 @@ export const SHARED_CSS = `
   .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; }
   .sf-col a:hover { color: var(--brand); }
   .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; }
-  @media (max-width: 640px) { .sf-in { grid-template-columns: 1fr 1fr; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
+  @media (max-width: 640px) { .sf-in { grid-template-columns: auto 1fr; column-gap: 36px; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
 
   /* Kartu folder (kategori soal, kelas) */
   .folders { display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-bottom: 18px; }
