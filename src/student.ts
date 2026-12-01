@@ -2026,9 +2026,9 @@ export function latihanPage(p: { id: string; title: string; minutes: number; sti
           <span>Daftar soal</span><b id="progTxt">0/0</b>
         </button>
         <span class="eh-note"></span>
-        <a href="/latihan" id="exitBtn" class="eh-btn" style="text-decoration:none">
+        <button type="button" id="exitBtn" class="eh-btn" onclick="location.href='/latihan'">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Keluar</span>
-        </a>
+        </button>
         <button type="button" id="doneBtn" class="eh-btn done">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Selesai</span>
         </button>
