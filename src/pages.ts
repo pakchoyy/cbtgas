@@ -10,6 +10,7 @@ import { requireStaff, requireOwner, type AuthBindings } from "./auth";
 import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
+import { PROMO_JS } from "./promo";
 import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
@@ -273,6 +274,7 @@ ${INSTALL_SHEET}
   try { applyI18n(localStorage.getItem('lang') || 'id'); } catch (_) {}
 </script>
 ${UI_JS}
+${PROMO_JS}
 </body>
 </html>`;
 
