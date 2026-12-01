@@ -630,7 +630,7 @@ test("B/S tabel: opsi 'semua harus benar' tersimpan & dikembalikan ke editor", a
 });
 
 test("latihan TKA SD terbuka tanpa login, kunci konsisten", async () => {
-  const { PAKET } = await import("../src/latihan.ts");
+  const { PAKET } = await import("../src/latihan-paket.ts");
   for (const p of PAKET) for (const q of p.qs as any[]) {
     if (q.stim) assert.ok(p.stims[q.stim], `${p.id}: stim ${q.stim}`);
     if (q.t === "pg") assert.ok(q.ans >= 0 && q.ans < q.opts.length);
@@ -640,7 +640,7 @@ test("latihan TKA SD terbuka tanpa login, kunci konsisten", async () => {
   }
   const w = await boot();
   const l = await w.call("/latihan"); assert.equal(l.status, 200);
-  const h = await l.text(); assert.ok(h.includes("/latihan/matematika") && h.includes("/latihan/bahasa-indonesia"));
-  assert.equal((await w.call("/latihan/matematika")).status, 200);
+  const h = await l.text(); assert.ok(["matematika-1","matematika-3","bahasa-indonesia-2"].every((x) => h.includes("/latihan/" + x)));
+  assert.equal((await w.call("/latihan/matematika-1")).status, 200); assert.equal((await w.call("/latihan/matematika")).status, 302); assert.equal(PAKET.length, 6); for (const p of PAKET) assert.equal(p.qs.length, 30, p.id);
   assert.equal((await w.call("/latihan/xyz")).status, 302);
 });

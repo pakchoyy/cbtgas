@@ -4,15 +4,15 @@
 // Penilaian berjalan di browser; tidak ada yang ditulis ke database.
 
 export type LQ =
-  | { t: "pg"; q: string; opts: string[]; ans: number; why: string; tag: string; stim?: string }
-  | { t: "mcma"; q: string; opts: string[]; ans: number[]; why: string; tag: string; stim?: string }
-  | { t: "kat"; q: string; stmts: string[]; ans: number[]; labels: [string, string]; why: string; tag: string; stim?: string };
+  | { t: "pg"; q: string; opts: string[]; ans: number; why: string; tag: string; stim?: string; fig?: string }
+  | { t: "mcma"; q: string; opts: string[]; ans: number[]; why: string; tag: string; stim?: string; fig?: string }
+  | { t: "kat"; q: string; stmts: string[]; ans: number[]; labels: [string, string]; why: string; tag: string; stim?: string; fig?: string };
 export type Paket = { id: string; title: string; sub: string; minutes: number; stims: Record<string, string>; qs: LQ[] };
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // Diagram batang sederhana (SVG) untuk stimulus data.
-function bars(title: string, unit: string, data: Array<[string, number]>, max: number, step: number): string {
+export function bars(title: string, unit: string, data: Array<[string, number]>, max: number, step: number): string {
   const W = 340, H = 210, L = 38, B = 30, T = 14, plotH = H - B - T, bw = (W - L - 10) / data.length;
   const y = (v: number) => T + plotH - (v / max) * plotH;
   let g = "";

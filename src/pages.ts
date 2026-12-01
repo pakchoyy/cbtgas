@@ -8,7 +8,8 @@ import { Hono } from "hono";
 import { connectDb, withTenant } from "./db";
 import { requireStaff, requireOwner, type AuthBindings } from "./auth";
 import { certPage, cleanCertStyle } from "./cert";
-import { PAKET, paketById } from "./latihan";
+import { MAPEL, paketById } from "./latihan-paket";
+import { latihanPage } from "./student";
 import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
@@ -585,7 +586,7 @@ pages.get("/", async (c) => {
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
           <a class="btn primary" href="/demo">Coba demo gratis</a>
-          <a class="btn" href="/latihan">Latihan TKA SD (gratis, tanpa daftar)</a>
+          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD gratis</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
@@ -4603,127 +4604,38 @@ pages.get("/app/password", async (c) => {
 pages.get("/latihan", (c) => c.html(base("Latihan TKA SD gratis", `
     <style>
       .lt-top { display:flex; justify-content:space-between; align-items:center; padding: 20px 0; gap: 12px; flex-wrap: wrap; }
-      .lt-hero { text-align:center; padding: 10px 0 22px; } .lt-hero h1 { font-size: clamp(28px, 6vw, 40px); letter-spacing: -.02em; margin: 0 0 8px; }
-      .lt-hero p { color: var(--mut); max-width: 560px; margin: 0 auto; }
-      .lt-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; max-width: 760px; margin: 0 auto; }
-      .lt-card { display:flex; flex-direction:column; gap: 8px; padding: 20px; margin: 0; }
-      .lt-card h2 { margin: 0; font-size: 19px; } .lt-card .m { color: var(--mut); font-size: 14px; margin: 0; }
-      .lt-card .btn { margin-top: 8px; min-height: 48px; }
-      .lt-info { max-width: 760px; margin: 16px auto 0; font-size: 13.5px; color: var(--mut); }
-      .lt-guru { max-width: 760px; margin: 18px auto 40px; padding: 16px 18px; display:flex; gap: 12px; align-items:center; flex-wrap: wrap; justify-content: space-between; }
+      .lt-hero { text-align:center; padding: 18px 16px 26px; margin: 0 0 18px; border-radius: 24px; color: #fff;
+        background: radial-gradient(120% 140% at 0% 0%, #F59E0B 0%, #EA580C 35%, #DB2777 70%, #7C3AED 100%); }
+      .lt-hero h1 { font-size: clamp(28px, 6vw, 42px); letter-spacing: -.02em; margin: 6px 0 8px; color: #fff; }
+      .lt-hero p { max-width: 560px; margin: 0 auto; opacity: .95; } .lt-pill { display:inline-block; background: rgba(255,255,255,.22); padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+      .lt-facts { display:flex; gap: 8px; justify-content:center; flex-wrap: wrap; margin-top: 14px; } .lt-facts span { background: rgba(255,255,255,.18); border-radius: 12px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; }
+      .lt-m { max-width: 860px; margin: 0 auto 22px; } .lt-m h2 { display:flex; align-items:center; gap: 10px; margin: 0 0 2px; font-size: 21px; }
+      .lt-m h2 i { font-style: normal; width: 40px; height: 40px; border-radius: 12px; display:grid; place-items:center; font-size: 20px; background: color-mix(in srgb, var(--c) 14%, transparent); }
+      .lt-m .s { color: var(--mut); margin: 0 0 10px 50px; font-size: 14px; }
+      .lt-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+      .lt-card { display:flex; flex-direction:column; gap: 6px; padding: 18px; margin: 0; border-top: 5px solid var(--c); text-decoration: none; color: var(--fg); transition: transform .15s, box-shadow .15s; }
+      .lt-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--c) 60%, transparent); }
+      .lt-card b { font-size: 18px; } .lt-card .m { color: var(--mut); font-size: 14px; margin: 0; }
+      .lt-card .go { margin-top: 8px; display:flex; align-items:center; justify-content:center; min-height: 46px; border-radius: 12px; background: var(--c); color: #fff; font-weight: 700; }
+      .lt-card .st { font-size: 12.5px; font-weight: 700; color: var(--c); min-height: 1em; }
+      .lt-info { max-width: 860px; margin: 8px auto 0; font-size: 13.5px; color: var(--mut); }
+      .lt-guru { max-width: 860px; margin: 18px auto 40px; padding: 16px 18px; display:flex; gap: 12px; align-items:center; flex-wrap: wrap; justify-content: space-between; }
     </style>
     <div class="lt-top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/masuk">Masuk guru / siswa</a></div>
-    <div class="lt-hero"><h1>Latihan TKA SD</h1><p>Gratis, tanpa daftar. Kerjakan seperti ujian berbasis komputer: pilihan ganda, pilihan ganda kompleks, dan soal kategori. Nilai dan pembahasan langsung keluar.</p></div>
-    <div class="lt-grid">${PAKET.map((p) => `<section class="card lt-card"><h2>${esc(p.title.replace("TKA SD · ", ""))}</h2><p class="m">${esc(p.sub)}</p><p class="m"><b>${p.qs.length} soal</b> · ${p.minutes} menit</p><a class="btn primary" href="/latihan/${esc(p.id)}">Mulai latihan</a></section>`).join("")}</div>
+    <div class="lt-hero"><span class="lt-pill">Gratis · tanpa daftar</span><h1>Latihan TKA SD</h1><p>Simulasi Tes Kemampuan Akademik berbasis komputer. Nilai dan pembahasan setiap soal langsung keluar.</p>
+      <div class="lt-facts"><span>30 soal</span><span>75 menit</span><span>PG · PG Kompleks · Kategori</span><span>Bergambar</span></div></div>
+    ${MAPEL.map((m) => `<section class="lt-m" style="--c:${m.color}"><h2><i>${m.icon}</i>${esc(m.name)}</h2><p class="s">${esc(m.sub)}</p><div class="lt-grid">${m.pakets.map((p, i) => `<a class="card lt-card" href="/latihan/${esc(p.id)}" data-id="${esc(p.id)}"><span class="st"></span><b>Paket ${i + 1}</b><p class="m">${p.qs.length} soal · ${p.minutes} menit</p><span class="go">Mulai latihan</span></a>`).join("")}</div></section>`).join("")}
     <p class="lt-info">Soal disusun mengikuti kisi-kisi TKA SD (Keputusan Kepala BSKAP Nomor 47/H/AN/2025). Ini soal latihan, bukan soal resmi TKA.</p>
-    <div class="card lt-guru"><span><b>Bapak/Ibu guru?</b> Buat ujian dan latihan sendiri untuk kelas Anda dengan CBT Yuk, gratis.</span><a class="btn" href="/masuk">Coba CBT Yuk</a></div>
+    <div class="card lt-guru"><span><b>Bapak/Ibu guru?</b> Buat ujian dan latihan sendiri untuk kelas Anda dengan CBT Yuk, gratis.</span><a class="btn primary" href="/masuk">Coba CBT Yuk</a></div>
+    <script>document.querySelectorAll('.lt-card').forEach(function (a) { try { var s = JSON.parse(localStorage.getItem('latihan:' + a.dataset.id) || 'null'); if (!s) return;
+      var t = a.querySelector('.st'), g = a.querySelector('.go'); if (s.done) { t.textContent = '✓ Sudah dikerjakan'; g.textContent = 'Lihat nilai & pembahasan'; } else if (s.end) { t.textContent = '● Sedang dikerjakan'; g.textContent = 'Lanjutkan'; } } catch (_) {} });</script>
   `, { nav: false })));
 
 pages.get("/latihan/:id", (c) => {
   const p = paketById(c.req.param("id"));
   if (!p) return c.redirect("/latihan");
-  // Kunci & pembahasan ikut dikirim ke browser: ini latihan mandiri, bukan ujian.
-  const data = JSON.stringify(p).replace(/</g, "\\u003c");
-  return c.html(base(p.title, `
-    <style>
-      .lt-bar { display:flex; align-items:center; gap: 10px; padding: 14px 0 10px; flex-wrap: wrap; }
-      .lt-bar h1 { font-size: 18px; margin: 0; flex: 1; min-width: 160px; }
-      .lt-time { font-variant-numeric: tabular-nums; font-weight: 800; background: var(--soft); color: var(--brand); padding: 6px 12px; border-radius: 999px; }
-      .lt-time.low { background: #FEE2E2; color: #B91C1C; }
-      .lt-q { padding: 18px; } .lt-tag { font-size: 12px; color: var(--mut); margin: 0 0 6px; }
-      .lt-stim { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
-      .lt-stim p { margin: 6px 0; } .lt-tt { font-weight: 800; }
-      .lt-fig { margin: 6px 0 0; } .lt-fig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 4px; } .lt-fig svg { width: 100%; max-width: 420px; height: auto; color: var(--fg); }
-      .lt-stem { font-size: 17px; line-height: 1.6; margin: 0 0 12px; }
-      .lt-opt { display:flex; gap: 12px; align-items:flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; margin: 8px 0; cursor: pointer; background: var(--surface); }
-      .lt-opt input { width: 20px; height: 20px; margin-top: 2px; flex: 0 0 auto; } .lt-opt:has(input:checked) { border-color: var(--brand); background: var(--soft); }
-      .lt-kat { width: 100%; border-collapse: collapse; margin-top: 6px; } .lt-kat th, .lt-kat td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: middle; }
-      .lt-kat th:not(:first-child), .lt-kat td:not(:first-child) { text-align: center; width: 92px; } .lt-kat input { width: 22px; height: 22px; }
-      .lt-nav { display:flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; } .lt-nav .sp { flex: 1; }
-      .lt-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 12px 0 0; }
-      .lt-grid button { min-height: 44px; padding: 0; border-radius: 10px; font-weight: 700; }
-      .lt-grid button.ans { background: #DBEAFE; border-color: #93C5FD; } .lt-grid button.flag { background: #FEF3C7; border-color: #FCD34D; } .lt-grid button.cur { outline: 2.5px solid var(--brand); }
-      .lt-res { text-align: center; padding: 22px; } .lt-big { font-size: 56px; font-weight: 800; color: var(--brand); line-height: 1; margin: 6px 0; }
-      .lt-rv { padding: 16px; } .lt-rv h3 { margin: 0 0 6px; font-size: 15px; } .lt-ok { color: #15803D; font-weight: 800; } .lt-no { color: #B91C1C; font-weight: 800; }
-      .lt-why { background: var(--bg); border-left: 3px solid var(--brand); padding: 10px 12px; border-radius: 0 10px 10px 0; margin-top: 8px; font-size: 14.5px; }
-      .lt-elem { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0 0; text-align: left; }
-      .lt-elem div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; }
-    </style>
-    <div class="lt-bar"><a class="btn" href="/latihan">‹ Paket</a><h1>${esc(p.title)}</h1><span class="lt-time" id="tm"></span></div>
-    <div id="app"></div>
-    <script type="application/json" id="lt-data">${data}</script>
-    <script>
-    (function () {
-      const P = JSON.parse(document.getElementById('lt-data').textContent), Q = P.qs, KEY = 'latihan:' + P.id;
-      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-      const F = (s) => window.fmtText ? window.fmtText(s) : esc(s);
-      let st; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) {}
-      if (!st || st.done || !st.end || st.end < Date.now()) st = { a: {}, f: {}, i: 0, end: Date.now() + P.minutes * 60000, done: false };
-      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} };
-      const app = document.getElementById('app'), tm = document.getElementById('tm');
-      const answered = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
-        if (q.t === 'pg') return typeof a === 'number'; if (q.t === 'mcma') return a.length > 0; return q.stmts.every((_, j) => a[j] === 0 || a[j] === 1); };
-      const right = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
-        if (q.t === 'pg') return a === q.ans;
-        if (q.t === 'mcma') return a.length === q.ans.length && q.ans.every((x) => a.includes(x));
-        return q.ans.every((x, j) => a[j] === x); };
-      function draw() {
-        const k = st.i, q = Q[k];
-        let body = '';
-        if (q.t === 'pg') body = q.opts.map((o, j) => '<label class="lt-opt"><input type="radio" name="o" value="' + j + '"' + (st.a[k] === j ? ' checked' : '') + '><span><b>' + 'ABCDE'[j] + '.</b> ' + F(o) + '</span></label>').join('');
-        else if (q.t === 'mcma') body = '<p class="lt-tag">Jawaban benar bisa lebih dari satu.</p>' + q.opts.map((o, j) => '<label class="lt-opt"><input type="checkbox" value="' + j + '"' + ((st.a[k] || []).includes(j) ? ' checked' : '') + '><span>' + F(o) + '</span></label>').join('');
-        else body = '<table class="lt-kat"><thead><tr><th>Pernyataan</th><th>' + esc(q.labels[0]) + '</th><th>' + esc(q.labels[1]) + '</th></tr></thead><tbody>' +
-          q.stmts.map((s, j) => '<tr><td>' + F(s) + '</td>' + [0, 1].map((v) => '<td><input type="radio" name="s' + j + '" value="' + v + '" aria-label="' + esc(q.labels[v]) + '"' + ((st.a[k] || [])[j] === v ? ' checked' : '') + '></td>').join('') + '</tr>').join('') + '</tbody></table>';
-        app.innerHTML = '<section class="card lt-q"><p class="lt-tag">Soal ' + (k + 1) + ' dari ' + Q.length + ' · ' + esc(q.tag) + '</p>' +
-          (q.stim ? '<div class="lt-stim">' + P.stims[q.stim] + '</div>' : '') +
-          '<p class="lt-stem">' + F(q.q) + '</p><div id="ans">' + body + '</div>' +
-          '<div class="lt-nav"><button type="button" id="prev"' + (k === 0 ? ' disabled' : '') + '>‹ Sebelumnya</button><button type="button" id="flag">' + (st.f[k] ? 'Batal ragu-ragu' : 'Ragu-ragu') + '</button><span class="sp"></span>' +
-          (k < Q.length - 1 ? '<button type="button" class="primary" id="next">Berikutnya ›</button>' : '<button type="button" class="primary" id="fin">Selesai &amp; lihat nilai</button>') + '</div>' +
-          '<div class="lt-grid">' + Q.map((_, j) => '<button type="button" data-go="' + j + '" class="' + [answered(j) ? 'ans' : '', st.f[j] ? 'flag' : '', j === k ? 'cur' : ''].join(' ') + '">' + (j + 1) + '</button>').join('') + '</div></section>';
-        document.getElementById('ans').addEventListener('change', () => {
-          if (q.t === 'pg') st.a[k] = +app.querySelector('input[name=o]:checked').value;
-          else if (q.t === 'mcma') st.a[k] = [...app.querySelectorAll('#ans input:checked')].map((x) => +x.value).sort();
-          else st.a[k] = q.stmts.map((_, j) => { const x = app.querySelector('input[name=s' + j + ']:checked'); return x ? +x.value : null; });
-          save(); app.querySelectorAll('[data-go]').forEach((b) => { const j = +b.dataset.go; b.classList.toggle('ans', answered(j)); });
-        });
-        document.getElementById('prev').onclick = () => go(k - 1);
-        document.getElementById('flag').onclick = () => { st.f[k] = !st.f[k]; save(); draw(); };
-        const nx = document.getElementById('next'); if (nx) nx.onclick = () => go(k + 1);
-        const fn = document.getElementById('fin'); if (fn) fn.onclick = () => { const left = Q.filter((_, j) => !answered(j)).length;
-          if (left && !confirm(left + ' soal belum dijawab lengkap. Tetap selesai?')) return; finish(); };
-        app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(+b.dataset.go));
-        if (window.renderMathInElement) renderMathInElement(app, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
-      }
-      const go = (k) => { st.i = Math.max(0, Math.min(Q.length - 1, k)); save(); draw(); scrollTo(0, 0); };
-      function finish() {
-        st.done = true; save(); clearInterval(timer); tm.textContent = 'Selesai';
-        const ok = Q.filter((_, k) => right(k)).length, pct = Math.round(ok / Q.length * 100);
-        const el = {}; Q.forEach((q, k) => { const e = q.tag.split(' · ')[0].replace(/^([A-C])\\.\\d.*$/, (m, x) => ({ A: 'Pemahaman tekstual', B: 'Pemahaman inferensial', C: 'Evaluasi & apresiasi' })[x]);
-          el[e] = el[e] || [0, 0]; el[e][1]++; if (right(k)) el[e][0]++; });
-        const yours = (q, a) => { if (a == null) return '<i>tidak dijawab</i>';
-          if (q.t === 'pg') return 'ABCDE'[a]; if (q.t === 'mcma') return a.length ? a.map((x) => 'ABCDE'[x]).join(', ') : '<i>tidak dijawab</i>';
-          return a.map((v) => v == null ? '–' : esc(q.labels[v])).join(', '); };
-        const key = (q) => q.t === 'pg' ? 'ABCDE'[q.ans] : q.t === 'mcma' ? q.ans.map((x) => 'ABCDE'[x]).join(', ') : q.ans.map((v) => esc(q.labels[v])).join(', ');
-        app.innerHTML = '<section class="card lt-res"><p class="lt-tag">Nilai latihan</p><div class="lt-big">' + pct + '</div><p>Benar <b>' + ok + '</b> dari ' + Q.length + ' soal</p>' +
-          '<div class="lt-elem">' + Object.entries(el).map(([e, [a, b]]) => '<div><b>' + esc(e) + '</b><br>' + a + ' / ' + b + ' benar</div>').join('') + '</div>' +
-          '<div class="lt-nav" style="justify-content:center"><button type="button" class="primary" id="again">Ulangi latihan</button><a class="btn" href="/latihan">Paket lain</a></div></section>' +
-          '<h2 style="margin:18px 0 8px">Pembahasan</h2>' +
-          Q.map((q, k) => '<section class="card lt-rv"><h3>Soal ' + (k + 1) + ' · ' + (right(k) ? '<span class="lt-ok">Benar ✓</span>' : '<span class="lt-no">Salah ✗</span>') + '</h3>' +
-            (q.stim ? '<details><summary>Lihat teks / gambar</summary><div class="lt-stim">' + P.stims[q.stim] + '</div></details>' : '') +
-            '<p>' + F(q.q) + '</p>' +
-            (q.t === 'kat' ? '<ol>' + q.stmts.map((s) => '<li>' + F(s) + '</li>').join('') + '</ol>' : '<ol type="A">' + q.opts.map((o) => '<li>' + F(o) + '</li>').join('') + '</ol>') +
-            '<p>Jawabanmu: <b>' + yours(q, st.a[k]) + '</b> · Kunci: <b>' + key(q) + '</b></p><div class="lt-why">' + F(q.why) + '</div></section>').join('') +
-          '<section class="card lt-rv" style="text-align:center"><b>Bapak/Ibu guru?</b> Buat latihan dan ujian sendiri untuk kelas Anda dengan CBT Yuk, gratis. <a href="/masuk">Coba sekarang</a></section>';
-        document.getElementById('again').onclick = () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); };
-        scrollTo(0, 0);
-      }
-      function tick() { const s = Math.max(0, Math.round((st.end - Date.now()) / 1000));
-        tm.textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); tm.classList.toggle('low', s < 300);
-        if (s === 0 && !st.done) { alert('Waktu habis. Jawabanmu dinilai sekarang.'); finish(); } }
-      const timer = setInterval(tick, 1000); tick(); draw();
-    })();
-    </script>
-  `, { nav: false }));
+  if (p.id !== c.req.param("id")) return c.redirect(`/latihan/${p.id}`);
+  return c.html(latihanPage(p));
 });
 
 pages.get("/masuk", async (c) => {

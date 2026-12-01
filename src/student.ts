@@ -56,7 +56,7 @@ export const student = new Hono<{ Bindings: Bindings }>();
 
 // ===== HTML helpers =====
 
-const page = (title: string, body: string) => `<!doctype html>
+const page = (title: string, body: string): string => `<!doctype html>
 <html lang="id" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · CBT Yuk</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -1973,3 +1973,194 @@ student.post("/s/take/:sid/submit", async (c) => {
   if ("error" in result) return c.json(result, 400);
   return c.json(result);
 });
+
+// ===== Latihan TKA SD (publik, tanpa login): tampilan sama dengan ujian CBT, dinilai di browser =====
+export function latihanPage(p: { id: string; title: string; minutes: number; stims: Record<string, string>; qs: unknown[] }): string {
+  const data = JSON.stringify(p).replace(/</g, "\\u003c");
+  return page(esc(p.title), `
+    <style>
+      .lt-stim { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; max-height: 46vh; overflow: auto; }
+      .lt-stim p { font-size: 15.5px !important; margin: 6px 0; } .lt-tt { font-weight: 800; }
+      .lt-fig { margin: 8px 0; text-align: center; } .lt-fig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+      .lt-fig svg { width: 100%; max-width: 420px; height: auto; color: var(--fg); }
+      .lt-tag { font-size: 12.5px; color: var(--mut); font-weight: 600; }
+      .lt-res { text-align: center; } .lt-big { font-size: 64px; font-weight: 800; color: var(--brand); line-height: 1; margin: 6px 0; }
+      .lt-elem { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; text-align: left; }
+      .lt-elem div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+      .lt-bar { height: 6px; background: var(--line); border-radius: 9px; margin-top: 6px; overflow: hidden; } .lt-bar i { display:block; height: 100%; background: var(--brand); }
+      .lt-ok { color: #15803D; font-weight: 800; } .lt-no { color: #B91C1C; font-weight: 800; }
+      .lt-why { background: var(--soft); border-left: 4px solid var(--brand); padding: 10px 12px; border-radius: 0 12px 12px 0; margin-top: 10px; font-size: 15px; }
+      .lt-key { list-style: none; padding: 0; margin: 8px 0; } .lt-key li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; font-size: 15px; }
+      .lt-key li.k { border-color: #16A34A; background: #F0FDF4; } .lt-key li.w { border-color: #DC2626; background: #FEF2F2; }
+      :root[data-theme="dark"] .lt-key li.k { background: #0F2A1A; } :root[data-theme="dark"] .lt-key li.w { background: #2A1212; }
+      .lt-acts { display:flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+      .lt-acts .btn, .lt-acts button { min-height: 48px; }
+    </style>
+    <div id="gate" class="gate">
+      <div class="card">
+        <div class="warn-ic" style="background:var(--soft);color:var(--brand)">✎</div>
+        <h2>${esc(p.title)}</h2>
+        <p class="sub">${p.qs.length} soal · ${p.minutes} menit. Seperti TKA berbasis komputer: pilihan ganda, pilihan ganda kompleks, dan soal kategori. Nilai dan pembahasan keluar setelah selesai.</p>
+        <button class="primary" type="button" id="gateBtn" style="width:100%;min-height:52px">Mulai (layar penuh)</button>
+        <p style="margin:10px 0 0"><a href="/latihan">‹ Pilih paket lain</a></p>
+      </div>
+    </div>
+    <dialog id="finish">
+      <h2 style="margin:0 0 4px">Selesai mengerjakan?</h2>
+      <p class="muted" id="finNote" style="margin:0"></p>
+      <div class="sum"><div><b id="finA">0</b><span class="muted">Dijawab</span></div><div><b id="finF">0</b><span class="muted">Ragu-ragu</span></div><div><b id="finU">0</b><span class="muted">Belum</span></div></div>
+      <div id="finJump"></div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" id="finBack">Periksa lagi</button>
+        <button type="button" class="primary" id="finGo">Selesai &amp; lihat nilai</button>
+      </div>
+    </dialog>
+    <header class="exam-head" id="head">
+      <div class="eh-row">
+        <h1>${esc(p.title)}</h1>
+        <span class="timer" id="t" aria-live="off">--:--</span>
+      </div>
+      <div class="eh-row">
+        <button type="button" id="gridBtn" class="eh-btn" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+          <span>Daftar soal</span><b id="progTxt">0/0</b>
+        </button>
+        <span class="eh-note"></span>
+        <a href="/latihan" id="exitBtn" class="eh-btn" style="text-decoration:none">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Keluar</span>
+        </a>
+        <button type="button" id="doneBtn" class="eh-btn done">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Selesai</span>
+        </button>
+      </div>
+      <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+    </header>
+    <dialog id="grid" class="qsheet" aria-labelledby="gridH">
+      <div class="qs-head"><h2 id="gridH">Daftar soal</h2><button type="button" id="gridX" aria-label="Tutup">✕</button></div>
+      <div class="nav" id="nav" aria-label="Nomor soal"></div>
+      <div class="legend" aria-hidden="true"><span><i class="a"></i>Dijawab</span><span><i class="f"></i>Ragu-ragu</span><span><i></i>Belum dijawab</span></div>
+    </dialog>
+    <div id="qbox"></div>
+    <p class="muted" id="saveNote" style="margin-top:18px">Latihan ini tidak perlu login. Jawaban tersimpan di perangkat ini saja.</p>
+    <div class="exam-foot" id="foot"><div class="in">
+      <button id="prev" aria-label="Soal sebelumnya">‹ Sebelumnya</button>
+      <span class="spacer"></span>
+      <button id="ragu" class="ragu" aria-pressed="false">Ragu-ragu</button>
+      <span class="spacer"></span>
+      <button id="next" class="primary">Berikutnya ›</button>
+    </div></div>
+    <script type="application/json" id="lt-data">${data}</script>
+    <script>
+    (function () {
+      const P = JSON.parse(document.getElementById('lt-data').textContent), Q = P.qs, KEY = 'latihan:' + P.id;
+      const $ = (id) => document.getElementById(id);
+      const H = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+      const F = (s) => window.fmtText ? window.fmtText(s) : H(s);
+      const L = 'ABCDE';
+      let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) {}
+      const fresh = () => ({ a: {}, f: {}, i: 0, end: 0, done: false });
+      if (!st || !st.a) st = fresh();
+      if (st.end && !st.done && st.end < Date.now()) st.done = true;
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} };
+      const qbox = $('qbox'), nav = $('nav');
+      const answered = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
+        if (q.t === 'pg') return typeof a === 'number'; if (q.t === 'mcma') return a.length > 0; return q.stmts.every((_, j) => a[j] === 0 || a[j] === 1); };
+      const right = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
+        if (q.t === 'pg') return a === q.ans;
+        if (q.t === 'mcma') return a.length === q.ans.length && q.ans.every((x) => a.includes(x));
+        return q.ans.every((x, j) => a[j] === x); };
+      const math = (el) => { if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false }); };
+      const head = (q) => (q.stim ? '<div class="lt-stim">' + P.stims[q.stim] + '</div>' : '') + (q.fig || '');
+      function render() {
+        const k = st.i, q = Q[k];
+        const el = document.createElement('div'); el.className = 'q active' + (st.f[k] ? ' flagged' : '');
+        let h = head(q) + '<p><b>Soal ' + (k + 1) + ' / ' + Q.length + '</b> <span class="lt-tag">· ' + H(q.tag) + '</span>' + (st.f[k] ? '<span class="flagtag">Ragu-ragu</span>' : '') + '</p><p>' + F(q.q) + '</p>';
+        if (q.t === 'pg') h += q.opts.map((o, j) => '<label class="opt"><input type="radio" name="o" value="' + j + '"' + (st.a[k] === j ? ' checked' : '') + '><span>' + F(o) + '</span></label>').join('');
+        else if (q.t === 'mcma') { const n = (st.a[k] || []).length;
+          h += '<p class="qtip">☑ <b>Pilihan ganda kompleks:</b> pilih <b>semua</b> jawaban yang benar (bisa lebih dari satu). <span class="n" id="nsel">' + n + ' dipilih</span></p>' +
+            q.opts.map((o, j) => '<label class="opt"><input type="checkbox" value="' + j + '"' + ((st.a[k] || []).includes(j) ? ' checked' : '') + '><span>' + F(o) + '</span></label>').join(''); }
+        else { const cur = st.a[k] || [];
+          h += '<p class="qtip">⚖ <b>Tentukan ' + H(q.labels[0].toLowerCase()) + ' atau ' + H(q.labels[1].toLowerCase()) + '</b> untuk setiap pernyataan.</p><div class="bst">' +
+            q.stmts.map((s, j) => '<div class="bsr"><span class="bsn">' + (j + 1) + '</span><span class="bstx">' + F(s) + '</span><span class="bsbtns">' +
+              q.labels.map((c, v) => '<button type="button" class="' + (v === 0 ? 'yes' : 'no') + '" data-s="' + j + '" data-v="' + v + '" aria-pressed="' + (cur[j] === v) + '">' + H(c) + '</button>').join('') + '</span></div>').join('') + '</div>'; }
+        el.innerHTML = h; qbox.innerHTML = ''; qbox.appendChild(el);
+        el.addEventListener('change', () => {
+          if (q.t === 'pg') st.a[k] = +el.querySelector('input:checked').value;
+          else { st.a[k] = [...el.querySelectorAll('input:checked')].map((x) => +x.value).sort(); const n = $('nsel'); if (n) n.textContent = st.a[k].length + ' dipilih'; }
+          save(); chrome();
+        });
+        el.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return;
+          const a = (st.a[k] || q.stmts.map(() => null)).slice(); a[+b.dataset.s] = +b.dataset.v; st.a[k] = a; save();
+          b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); chrome(); });
+        math(el); chrome();
+      }
+      function chrome() {
+        const k = st.i, n = Q.filter((_, j) => answered(j)).length;
+        $('progTxt').textContent = n + '/' + Q.length; $('progBar').style.width = (n / Q.length * 100) + '%';
+        $('ragu').setAttribute('aria-pressed', String(!!st.f[k])); $('prev').disabled = k === 0;
+        $('next').textContent = k === Q.length - 1 ? 'Selesai' : 'Berikutnya ›';
+        nav.innerHTML = Q.map((_, j) => '<button type="button" data-k="' + j + '" class="' + [st.f[j] ? 'flag' : answered(j) ? 'ans' : '', j === k ? 'cur' : ''].join(' ').trim() + '">' + (j + 1) + '</button>').join('');
+      }
+      const go = (k) => { st.i = Math.max(0, Math.min(Q.length - 1, k)); save(); render(); scrollTo(0, 0); };
+      nav.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { $('grid').close(); go(+b.dataset.k); } });
+      $('gridBtn').onclick = () => $('grid').showModal(); $('gridX').onclick = () => $('grid').close();
+      $('prev').onclick = () => go(st.i - 1);
+      $('next').onclick = () => st.i < Q.length - 1 ? go(st.i + 1) : openFinish();
+      $('ragu').onclick = () => { st.f[st.i] = !st.f[st.i]; save(); render(); };
+      $('doneBtn').onclick = openFinish;
+      function openFinish() {
+        const un = Q.map((_, k) => k).filter((k) => !answered(k)), rg = Q.map((_, k) => k).filter((k) => st.f[k]);
+        $('finA').textContent = Q.length - un.length; $('finF').textContent = rg.length; $('finU').textContent = un.length;
+        $('finNote').textContent = un.length ? 'Masih ada ' + un.length + ' soal yang belum dijawab lengkap. Soal kosong dihitung salah.' : rg.length ? 'Semua sudah dijawab, tapi masih ada yang ragu-ragu.' : 'Semua soal sudah dijawab.';
+        const list = un.length ? un : rg;
+        $('finJump').innerHTML = list.length ? '<p class="muted" style="margin:4px 0 0;text-align:center">' + (un.length ? 'Belum dijawab' : 'Ragu-ragu') + ' (ketuk untuk membuka):</p><div class="jump">' + list.map((k) => '<button type="button" data-k="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '';
+        $('finish').showModal();
+      }
+      $('finJump').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { $('finish').close(); go(+b.dataset.k); } });
+      $('finBack').onclick = () => $('finish').close();
+      $('finGo').onclick = () => { $('finish').close(); finish(); };
+      let timer = 0;
+      function tick() {
+        const s = Math.max(0, Math.round((st.end - Date.now()) / 1000));
+        $('t').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); $('t').classList.toggle('warn', s < 300);
+        if (s === 0 && !st.done) { toast('Waktu habis. Jawabanmu dinilai sekarang.', 'info'); finish(); }
+      }
+      function group(q) { const g = q.tag.split(' · ')[0];
+        const c = g.charAt(0), m = { A: 'Pemahaman tekstual', B: 'Pemahaman inferensial', C: 'Evaluasi & apresiasi' };
+        return /^[ABC][.]/.test(g) ? m[c] : g; }
+      function finish() {
+        st.done = true; save(); clearInterval(timer);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        $('head').hidden = true; $('foot').hidden = true; $('saveNote').hidden = true; $('gate').hidden = true;
+        const ok = Q.filter((_, k) => right(k)).length, pct = Math.round(ok / Q.length * 100);
+        const el = {}; Q.forEach((q, k) => { const e = group(q); el[e] = el[e] || [0, 0]; el[e][1]++; if (right(k)) el[e][0]++; });
+        const msg = pct >= 85 ? 'Luar biasa! Pertahankan.' : pct >= 70 ? 'Bagus! Sedikit lagi sempurna.' : pct >= 50 ? 'Lumayan. Pelajari pembahasan soal yang salah.' : 'Jangan menyerah. Baca pembahasan lalu ulangi latihannya.';
+        const optList = (q, a) => '<ol class="lt-key">' + q.opts.map((o, j) => { const key = q.t === 'pg' ? j === q.ans : q.ans.includes(j), mine = q.t === 'pg' ? a === j : (a || []).includes(j);
+          return '<li class="' + (key ? 'k' : mine ? 'w' : '') + '"><b>' + L[j] + '.</b> ' + F(o) + (key ? ' <span class="lt-ok">✓ kunci</span>' : '') + (mine ? ' <i>(pilihanmu)</i>' : '') + '</li>'; }).join('') + '</ol>';
+        const katList = (q, a) => '<ol class="lt-key">' + q.stmts.map((s, j) => { const mine = (a || [])[j], ok = mine === q.ans[j];
+          return '<li class="' + (ok ? 'k' : 'w') + '">' + F(s) + '<br><small>Kunci: <b>' + H(q.labels[q.ans[j]]) + '</b> · Jawabanmu: <b>' + (mine == null ? '–' : H(q.labels[mine])) + '</b></small></li>'; }).join('') + '</ol>';
+        qbox.innerHTML = '<div class="q lt-res"><p class="lt-tag" style="margin:0">' + H(P.title) + '</p><div class="lt-big">' + pct + '</div><p style="margin:0">Benar <b>' + ok + '</b> dari ' + Q.length + ' soal. ' + msg + '</p>' +
+          '<div class="lt-elem">' + Object.entries(el).map(([e, [a, b]]) => '<div><b>' + H(e) + '</b><br>' + a + ' / ' + b + ' benar<div class="lt-bar"><i style="width:' + Math.round(a / b * 100) + '%"></i></div></div>').join('') + '</div>' +
+          '<div class="lt-acts"><button type="button" class="primary" id="again">Ulangi latihan</button><a class="btn" href="/latihan">Paket lain</a></div></div>' +
+          '<h2 style="margin:22px 0 10px">Pembahasan</h2>' +
+          Q.map((q, k) => '<div class="q"><p><b>Soal ' + (k + 1) + '</b> · ' + (right(k) ? '<span class="lt-ok">Benar ✓</span>' : '<span class="lt-no">' + (answered(k) ? 'Salah ✗' : 'Tidak dijawab') + '</span>') + ' <span class="lt-tag">· ' + H(q.tag) + '</span></p>' +
+            (q.stim ? '<details><summary>Lihat teks / gambar</summary>' + head(q) + '</details>' : (q.fig || '')) +
+            '<p>' + F(q.q) + '</p>' + (q.t === 'kat' ? katList(q, st.a[k]) : optList(q, st.a[k])) +
+            '<div class="lt-why"><b>Pembahasan</b><br>' + F(q.why) + '</div></div>').join('') +
+          '<div class="q" style="text-align:center"><b>Bapak/Ibu guru?</b> Buat latihan dan ujian sendiri untuk kelas Anda dengan CBT Yuk, gratis.<div class="lt-acts" style="margin-top:10px"><a class="btn primary" href="/masuk">Coba CBT Yuk</a></div></div>';
+        $('again').onclick = () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); };
+        math(qbox); scrollTo(0, 0);
+      }
+      function start() {
+        if (!st.end) { st.end = Date.now() + P.minutes * 60000; save(); }
+        $('gate').hidden = true;
+        const de = document.documentElement; if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+        render(); tick(); timer = setInterval(tick, 1000);
+      }
+      $('gateBtn').onclick = start;
+      if (st.done) finish();
+      else if (st.end) { $('gateBtn').textContent = 'Lanjutkan (layar penuh)'; }
+    })();
+    </script>
+  `);
+}
