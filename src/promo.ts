@@ -8,7 +8,7 @@ export const PROMO = {
   selesai: "2026-12-05T23:59:59+07:00",
   maksPerHari: 2,
   jedaJam: 3,
-  tundaDetik: 4,
+  tundaDetik: 0,
   link: "https://www.bantuguruyuk.web.id/soal/?utm_source=cbt-yuk&utm_medium=popup&utm_campaign=promo-soal-des26",
   label: "Bantu Guru Yuk",
   versi: [

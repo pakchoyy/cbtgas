@@ -11,7 +11,7 @@ import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
 import { PROMO_JS } from "./promo";
-import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear } from "./ui";
+import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, GROUP_OR_HELP, WA_DISPLAY, schoolYear } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
 
@@ -54,7 +54,8 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
     <a class="ghost" href="/panduan">${icon("M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 7h8M8 11h6")}<span>Petunjuk</span></a>
     <a class="ghost" href="/tentang">${icon("M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z")}<span>Tentang &amp; kontak</span></a>
     <a class="ghost" href="https://wa.me/?text=${encodeURIComponent("Coba CBT Yuk, aplikasi ujian sekolah online yang ringan: soal dari Word/PDF, nilai otomatis, anti-curang, jalan di HP & komputer. Gratis selama uji coba 👉 https://cbt-yuk.web.id")}" target="_blank" rel="noopener">${icon("M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13")}<span>Ajak sekolah lain</span></a>
-    <a class="ghost fb" href="${FEEDBACK_WA}" target="_blank" rel="noopener">${icon("M4 5h16v11H8l-4 4zM8 9h8M8 12h5")}<span>Kritik &amp; saran</span></a>
+    <a class="ghost fb" href="${GROUP_OR_HELP}" target="_blank" rel="noopener">${icon("M4 5h16v11H8l-4 4zM8 9h8M8 12h5")}<span>Grup WA &amp; saran</span></a>
+    <a class="ghost fb" href="${HELP_WA}" target="_blank" rel="noopener">${icon("M12 21a9 9 0 1 0-9-9c0 1.6.4 3.1 1.2 4.4L3 21l4.6-1.2A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5v.01")}<span>Perlu bantuan?</span></a>
     <button type="button" class="ghost" data-install>${icon("M12 3v12M7 10l5 5 5-5M5 21h14")}<span>Pasang aplikasi</span></button>
     <button type="button" class="ghost desk-only" data-theme-toggle>${icon(MOON)}<span>Terang / gelap</span></button>
     <form method="post" action="/auth/logout"><button type="submit" class="ghost out">${icon("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10")}<span>Keluar</span></button></form>

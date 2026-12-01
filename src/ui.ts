@@ -31,6 +31,13 @@ export const WA_DISPLAY = "0856-0041-0357"; // untuk ditampilkan ke pengguna
 
 // Kritik & saran langsung ke WhatsApp pengelola.
 export const FEEDBACK_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya mau kasih kritik/saran: ");
+// Bantuan langsung ke WhatsApp pengelola.
+export const HELP_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya perlu bantuan: ");
+// Grup WhatsApp untuk diskusi, kritik & saran. Kosong = tautan grup belum dipasang (sementara diarahkan ke bantuan).
+export const WA_GROUP = "";
+export const GROUP_OR_HELP = WA_GROUP || HELP_WA;
+export const TIKTOK = "https://www.tiktok.com/@pak.choyy";
+const TIKTOK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M16.6 3c.4 2.2 1.8 3.7 4 3.9v3.2c-1.5.1-2.8-.4-4-1.2v6.3c0 3.4-2.6 5.8-5.8 5.8S5 18.6 5 15.4s2.8-5.9 6.3-5.6v3.3c-1.6-.4-3 .7-3 2.3 0 1.3 1.1 2.4 2.5 2.4 1.5 0 2.6-1 2.6-2.7V3h3.2z"/></svg>`;
 
 // Jenis ujian lama disimpan sebagai kode; yang baru berupa teks bebas.
 const KIND_LABELS: Record<string, string> = { harian: "Ulangan harian", pts_pas: "PTS / PAS", sumatif: "Sumatif", tryout: "Tryout" };
@@ -52,9 +59,9 @@ export const SITE_FOOTER = `
     <nav class="sf-col" aria-label="Produk"><h4>Produk</h4>
       <a href="/demo">Coba demo</a><a href="/s/login">Masuk siswa</a><a href="/auth/google/start?mode=register">Daftar sekolah</a></nav>
     <nav class="sf-col" aria-label="Bantuan"><h4>Bantuan</h4>
-      <a href="${FEEDBACK_WA}" target="_blank" rel="noopener">Kritik &amp; saran (WhatsApp)</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
+      <a href="${GROUP_OR_HELP}" target="_blank" rel="noopener">Gabung grup WA (diskusi, kritik &amp; saran)</a><a href="${HELP_WA}" target="_blank" rel="noopener">Perlu bantuan? Chat admin</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
   </div>
-  <div class="sf-bot"><span>© CBT Yuk</span><span>Dibuat untuk sekolah Indonesia</span></div>
+  <div class="sf-bot"><span>© CBT Yuk by <a href="${TIKTOK}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${TIKTOK_ICON} pak.choyy</a></span><span>Dibuat untuk sekolah Indonesia</span></div>
 </footer>`;
 
 // Toast (menggantikan alert bawaan) + tombol "Pasang aplikasi". Pesan yang
