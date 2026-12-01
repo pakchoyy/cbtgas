@@ -628,3 +628,19 @@ test("B/S tabel: opsi 'semua harus benar' tersimpan & dikembalikan ke editor", a
   const r2 = await jsonOf(await send("/api/questions", { type: "pgk_kategori", text: "Tentukan!", statements: ["a", "b"], values: [true, false], points: 2 }));
   assert.deepEqual((await w.open`select answer_key from question_keys where question_id = ${r2.id}`)[0].answer_key, { values: [0, 1] });
 });
+
+test("latihan TKA SD terbuka tanpa login, kunci konsisten", async () => {
+  const { PAKET } = await import("../src/latihan.ts");
+  for (const p of PAKET) for (const q of p.qs as any[]) {
+    if (q.stim) assert.ok(p.stims[q.stim], `${p.id}: stim ${q.stim}`);
+    if (q.t === "pg") assert.ok(q.ans >= 0 && q.ans < q.opts.length);
+    if (q.t === "mcma") assert.ok(q.ans.length && q.ans.every((x: number) => x < q.opts.length));
+    if (q.t === "kat") assert.equal(q.ans.length, q.stmts.length);
+    assert.ok(q.why);
+  }
+  const w = await boot();
+  const l = await w.call("/latihan"); assert.equal(l.status, 200);
+  const h = await l.text(); assert.ok(h.includes("/latihan/matematika") && h.includes("/latihan/bahasa-indonesia"));
+  assert.equal((await w.call("/latihan/matematika")).status, 200);
+  assert.equal((await w.call("/latihan/xyz")).status, 302);
+});
