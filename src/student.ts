@@ -1198,6 +1198,11 @@ student.get("/s/take/:sid", async (c) => {
         if (typeof a.text === 'string' && a.text.trim() !== '') return true;
         if (Array.isArray(a.selected) && a.selected.length > 0) return true;
         if (Array.isArray(a.pairs) && a.pairs.length > 0) return true;
+        // B/S tabel: dianggap terjawab bila semua pernyataan sudah dipilih (yang masih abu-abu = ada yang terlewat).
+        if (Array.isArray(a.cats)) {
+          const q = Q.find((x) => x.id === qid), n = q && q.content && Array.isArray(q.content.statements) ? q.content.statements.length : a.cats.length;
+          return n > 0 && a.cats.length >= n && a.cats.slice(0, n).every((v) => v === 0 || v === 1);
+        }
         return false;
       }
       function render() {
