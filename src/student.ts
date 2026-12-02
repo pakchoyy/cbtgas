@@ -1982,7 +1982,7 @@ export function latihanPage(p: { id: string; title: string; sub?: string; minute
   // SEO per paket: judul, deskripsi, canonical, dan data terstruktur Quiz.
   const name = p.title.replace(/ · /g, " "), mapel = /matematika/.test(p.id) ? "Matematika" : "Bahasa Indonesia";
   const url = `https://cbt-yuk.web.id/latihan/${p.id}`;
-  const desc = `Latihan TKA SD ${mapel} ${p.title.split(" · ").pop()}: ${p.qs.length} soal, ${p.minutes} menit, sesuai kisi-kisi TKA SD. Ada soal bergambar, PG kompleks, dan soal kategori. Nilai dan pembahasan tiap soal keluar setelah selesai.`;
+  const desc = `Latihan TKA SD ${mapel} ${p.title.split(" · ").pop()}: ${p.qs.length} soal, ${p.minutes} menit, sesuai kisi-kisi. Soal bergambar dan PG kompleks, nilai dan pembahasan langsung keluar.`;
   const e = (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   const head = `
 <meta name="description" content="${e(desc)}"><link rel="canonical" href="${url}">

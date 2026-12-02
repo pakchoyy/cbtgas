@@ -68,17 +68,17 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 // Judul & deskripsi untuk mesin pencari (halaman publik), dicocokkan dari judul halaman.
 const SEO: Record<string, { t: string; d: string; path: string }> = {
   "Ujian sekolah online": { path: "/", t: "CBT Yuk: Aplikasi Ujian Online untuk SD, SMP, dan SMA",
-    d: "Ubah naskah Word atau PDF jadi soal ujian, cetak kartu login siswa, awasi ujian dari HP, dan lihat nilai begitu siswa mengumpulkan. Jalan di HP, laptop, dan komputer lab tanpa instal." },
+    d: "Ubah naskah Word atau PDF jadi soal ujian, cetak kartu login siswa, awasi ujian dari HP, dan lihat nilai begitu siswa mengumpulkan. Tanpa instal." },
   "Masuk atau daftar": { path: "/masuk", t: "Masuk Guru dan Siswa, Daftarkan Sekolah · CBT Yuk",
     d: "Guru masuk dengan akun Google, siswa masuk dengan username dan PIN dari kartu login. Sekolah baru bisa mendaftar dan membuat ujian pertama hari ini." },
-  "Latihan TKA SD": { path: "/latihan", t: "Latihan Soal TKA SD Matematika dan Bahasa Indonesia + Pembahasan",
-    d: "6 paket latihan TKA SD sesuai kisi-kisi, 30 soal dan 75 menit per paket. Ada soal bergambar, PG kompleks, dan Sesuai/Tidak Sesuai. Nilai dan pembahasan tiap soal muncul setelah selesai." },
+  "Latihan TKA SD": { path: "/latihan", t: "Latihan Soal TKA SD Matematika & Bahasa Indonesia · CBT Yuk",
+    d: "6 paket latihan TKA SD sesuai kisi-kisi: 30 soal, 75 menit, soal bergambar dan Sesuai/Tidak Sesuai. Nilai dan pembahasan keluar setelah selesai." },
   "Coba demo": { path: "/demo", t: "Coba Ujian Online sebagai Siswa · CBT Yuk",
     d: "Kerjakan ujian contoh dari sisi siswa: pilih jawaban, tandai ragu-ragu, kumpulkan, lalu lihat nilainya. Tanpa membuat akun." },
   "Panduan": { path: "/panduan", t: "Panduan Memakai CBT Yuk untuk Guru dan Operator",
     d: "Langkah demi langkah: impor soal dari Word, buat ujian, cetak kartu login, awasi siswa saat ujian, dan unduh nilai ke Excel." },
   "Tentang": { path: "/tentang", t: "Tentang CBT Yuk",
-    d: "Tentang CBT Yuk, aplikasi ujian sekolah online, dan cara menghubungi pengelolanya." },
+    d: "Tentang CBT Yuk, aplikasi ujian sekolah online untuk SD, SMP, dan SMA: siapa pengelolanya, kebijakan privasi, dan cara menghubungi kami lewat WhatsApp atau email." },
 };
 const seoHead = (title: string) => { const m = SEO[title]; if (!m) return `<title>${title} · ${APP_NAME}</title>`;
   const u = "https://cbt-yuk.web.id" + m.path, e = (x: string) => x.replace(/"/g, "&quot;");
@@ -619,6 +619,17 @@ async function landingStats(c: { env: Parameters<typeof connectDb>[0]; execution
 // 57 -> "50+", 12.480 -> "12.000+": dibulatkan ke bawah supaya tidak melebih-lebihkan.
 const roundDown = (n: number) => { if (n < 20) return String(n); const p = n < 100 ? 10 : n < 1000 ? 100 : 1000; return (Math.floor(n / p) * p).toLocaleString("id-ID") + "+"; };
 
+// Pertanyaan yang sering muncul dari guru dan operator (dijawab sesuai fitur yang benar-benar ada).
+const HOME_FAQ: Array<[string, string]> = [
+  ["Perlu instal aplikasi?", "Tidak. CBT Yuk dibuka di browser HP, laptop, atau komputer lab. Kalau mau, bisa dipasang di layar utama seperti aplikasi."],
+  ["Bisa pakai soal dari Word yang sudah ada?", "Bisa. Unggah file Word atau PDF, soal dan kuncinya terbaca otomatis. Tebal, miring, pangkat, gambar, dan pecahan ikut terbawa."],
+  ["Bagaimana kalau internet sekolah putus saat ujian?", "Siswa tetap bisa mengerjakan. Jawaban tersimpan di perangkat siswa dan terkirim sendiri begitu sinyal kembali."],
+  ["Bagaimana mencegah siswa curang?", "Ujian berjalan di layar penuh, setiap keluar layar tercatat, dan siswa terkunci sampai pengawas membuka. Soal dan pilihan bisa diacak, dan ujian bisa memakai token dari pengawas."],
+  ["Siswa masuk pakai apa?", "Username dan PIN yang dibuat otomatis. Kartu login bisa dicetak per kelas di kertas A4."],
+  ["Berapa biayanya?", "Selama masa uji coba, sekolah tidak dipungut biaya. Semua fitur bisa langsung dipakai."],
+  ["Apakah data sekolah lain bisa melihat data kami?", "Tidak. Data setiap sekolah terpisah dan hanya bisa dibuka oleh guru dan admin sekolah itu sendiri."],
+];
+
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
@@ -694,6 +705,18 @@ pages.get("/", async (c) => {
       .shrow img { width: 100%; height: auto; aspect-ratio: 1 / 2; object-fit: cover; object-position: top; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 20px 40px -24px rgba(15,23,42,.35); background: var(--surface); }
       .shrow figcaption { margin-top: 12px; font-size: 14.5px; color: var(--mut); } .shrow figcaption b { display:block; color: var(--fg); font-size: 16px; margin-bottom: 2px; }
       @media (max-width: 720px) { .shrow { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; } .shrow figure { scroll-snap-align: start; } }
+      .faq { margin: 48px 0 40px; max-width: 820px; } .faq h2 { margin: 0 0 14px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; }
+      .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; margin: 0 0 10px; }
+      .faq summary { cursor: pointer; list-style: none; padding: 16px 48px 16px 18px; font-weight: 700; font-size: 16px; position: relative; min-height: 44px; }
+      .faq summary::-webkit-details-marker { display: none; }
+      .faq summary::after { content: "+"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--brand); font-weight: 600; }
+      .faq details[open] summary::after { content: "–"; }
+      .faq summary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 16px; }
+      .faq details p { margin: 0; padding: 0 18px 16px; color: var(--mut); line-height: 1.6; }
+      .endcta { text-align: center; margin: 0 0 48px; padding: clamp(28px, 5vw, 48px) 20px; border-radius: 24px; color: #fff;
+        background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #1E1B4B)); }
+      .endcta h2 { margin: 0 0 8px; font-size: clamp(24px, 3.4vw, 32px); color: #fff; letter-spacing: -.02em; } .endcta p { margin: 0 auto 20px; max-width: 520px; opacity: .92; }
+      .endcta .cta { justify-content: center; } .endcta .btn.primary { background: #fff; color: var(--brand); border-color: #fff; } .endcta .btn:not(.primary) { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
       .mock .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom: 14px; font-weight: 700; font-size: 14px; }
@@ -782,6 +805,16 @@ pages.get("/", async (c) => {
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><h3>Pantau langsung</h3><p>Lihat siapa yang sedang mengerjakan, tambah waktu, atau kumpulkan paksa.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></svg><h3>Bisa di HP</h3><p>Pasang seperti aplikasi. Jawaban tetap aman walau sinyal putus.</p></div>
     </section>
+    <section class="faq" aria-labelledby="faqH">
+      <h2 id="faqH">Pertanyaan yang sering ditanyakan</h2>
+      ${HOME_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}
+    </section>
+    <section class="endcta">
+      <h2>Siap mencoba di sekolah Anda?</h2>
+      <p>Daftar dengan akun Google, lalu impor siswa dan soal Anda. Kalau bingung, kami bantu lewat WhatsApp.</p>
+      <div class="cta"><a class="btn primary" href="/masuk">Daftarkan sekolah</a><a class="btn" href="/demo">Coba ujian demo</a></div>
+    </section>
+    <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }).replace(/</g, "\\u003c")}</script>
   `, {
     nav: false,
     seo: {
