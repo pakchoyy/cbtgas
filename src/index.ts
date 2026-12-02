@@ -4,6 +4,8 @@ import { connectDb, withTenant, edgeCache } from "./db";
 import { isD1 } from "./d1";
 import { auth, requireStaff, type AuthBindings } from "./auth";
 import { pages } from "./pages";
+import { fitur } from "./fitur";
+import { seo } from "./seo";
 import { api } from "./api";
 import { student } from "./student";
 import { finalizeSession } from "./scoring";
@@ -196,6 +198,8 @@ self.addEventListener('fetch', (e) => {
 app.route("/", auth);
 app.route("/", api);
 app.route("/", student);
+app.route("/", fitur);
+app.route("/", seo);
 app.route("/", pages);
 
 // Siswa milik sekolah yang sedang login (role staf).

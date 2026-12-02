@@ -11,7 +11,7 @@ import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
 import { PROMO_JS } from "./promo";
-import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear } from "./ui";
+import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
 
@@ -98,12 +98,12 @@ const ld = (path: string) => {
   return "";
 };
 
-const base = (title: string, body: string, opts: { nav?: boolean; role?: string } = {}) => `<!doctype html>
+const base = (title: string, body: string, opts: { nav?: boolean; role?: string; seo?: { description: string; path: string; jsonLd?: object } } = {}) => `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-${seoHead(title)}
+${opts.seo ? `<title>${title} · ${APP_NAME}</title>\n${seoTags(title, opts.seo)}` : seoHead(title)}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
@@ -597,7 +597,7 @@ pages.get("/", async (c) => {
     reviews = await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
       tx`select author, context, rating, body from reviews where hidden = 0 order by created_at desc limit 12`) as unknown as Ulasan[];
   } catch (_) { reviews = []; }
-  return c.html(base("Ujian sekolah online", `
+  return c.html(base("Aplikasi CBT Sekolah untuk SD, SMP, SMA", `
     <style>
       body.public { background:
         radial-gradient(900px 500px at 85% -10%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 60%),
@@ -658,14 +658,15 @@ pages.get("/", async (c) => {
       @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
     </style>
     <div class="top"><a class="brand" href="/" id="secret">${LOGO}</a>
+      <a class="small" href="/fitur/">Fitur</a>
       <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></div>
     <section class="hero">
       <div>
-        <h1>Ujian sekolah jadi <em>gampang</em>.</h1>
+        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em>.</h1>
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
-          <a class="btn primary" href="/demo">Coba demo gratis</a>
-          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD gratis</a>
+          <a class="btn primary" href="/demo">Coba demo</a>
+          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
@@ -696,7 +697,14 @@ pages.get("/", async (c) => {
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><h3>Pantau langsung</h3><p>Lihat siapa yang sedang mengerjakan, tambah waktu, atau kumpulkan paksa.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></svg><h3>Bisa di HP</h3><p>Pasang seperti aplikasi. Jawaban tetap aman walau sinyal putus.</p></div>
     </section>
-  `, { nav: false }));
+  `, {
+    nav: false,
+    seo: {
+      description: SEO["Ujian sekolah online"].d,
+      path: "/",
+      jsonLd: SOFTWARE_JSON_LD,
+    },
+  }));
 });
 
 
@@ -4791,14 +4799,6 @@ pages.get("/app/password", async (c) => {
 });
 
 // ===== Latihan TKA SD: terbuka tanpa login, dinilai di browser (tidak menulis ke database) =====
-// Peta situs untuk Google Search Console: hanya halaman publik.
-pages.get("/sitemap.xml", (c) => {
-  const o = c.env.APP_ORIGIN || "https://cbt-yuk.web.id";
-  const urls = ["/", "/latihan", ...MAPEL.flatMap((m) => m.pakets.map((p) => `/latihan/${p.id}`)), "/demo", "/panduan", "/tentang", "/privasi", "/syarat"];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${o}${u}</loc></url>`).join("")}</urlset>`;
-  return c.body(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
-});
-
 pages.get("/latihan", (c) => c.html(base("Latihan TKA SD", `
     <style>
       .lt-top { display:flex; justify-content:space-between; align-items:center; padding: 20px 0; gap: 12px; flex-wrap: wrap; }
