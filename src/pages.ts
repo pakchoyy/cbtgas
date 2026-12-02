@@ -609,11 +609,19 @@ pages.get("/", async (c) => {
       .hero { display:grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items:center; padding: 40px 0 56px; }
       .eyebrow { display:inline-flex; gap:8px; align-items:center; font-size: 13px; font-weight: 700; color: var(--brand); background: var(--soft);
                  border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent); padding: 6px 12px; border-radius: 999px; }
-      .hero h1 { font-size: clamp(36px, 5.4vw, 58px); line-height: 1.02; letter-spacing: -.04em; margin: 18px 0 16px; }
+      .hero h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.06; letter-spacing: -.035em; margin: 0 0 16px; text-wrap: balance; }
       .hero h1 em { font-style: normal; color: var(--brand); }
       .hero .lead { font-size: 18px; color: var(--mut); margin: 0 0 30px; max-width: 46ch; }
-      .cta { display:grid; gap: 10px; max-width: 420px; }
-      .cta .btn { width: 100%; min-height: 54px; font-size: 16px; border-radius: 14px; }
+      .cta { display:flex; flex-wrap: wrap; gap: 10px; }
+      .cta .btn { min-height: 52px; padding: 0 26px; font-size: 16px; border-radius: 14px; }
+      .tka { display:flex; align-items:center; gap: 12px; margin-top: 16px; max-width: 460px; padding: 12px 16px; border-radius: 16px; text-decoration: none; color: #fff;
+        background: linear-gradient(120deg, #F59E0B, #EA580C 45%, #DB2777); box-shadow: 0 10px 24px -14px #EA580C; transition: transform .15s, box-shadow .15s; }
+      .tka, .tka b, .tka small, .tka span, .tka i { color: #fff !important; }
+      .tka:hover { transform: translateY(-1px); box-shadow: 0 14px 28px -14px #EA580C; }
+      .tka:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+      .tka i { font-style: normal; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px; display:grid; place-items:center; background: rgba(255,255,255,.2); font-size: 18px; }
+      .tka b { display:block; font-size: 15.5px; } .tka small { display:block; font-size: 13px; opacity: .95; } .tka .go { margin-left: auto; font-size: 20px; }
+      @media (max-width: 520px) { .cta .btn { flex: 1 1 100%; } }
       .cta .btn.ghost { background: transparent; border-color: transparent; box-shadow:none; color: var(--fg); font-weight: 600; }
       .cta .btn.ghost b { color: var(--brand); }
       .stu { margin-top: 18px; font-size: 14px; color: var(--mut); }
@@ -642,6 +650,7 @@ pages.get("/", async (c) => {
       .mock .nums { display:flex; gap:6px; margin-bottom: 14px; flex-wrap: wrap; }
       .mock .nums i { width:28px; height:28px; border-radius:50%; border:1.5px solid var(--line); display:grid; place-items:center; font-style:normal; font-size:12px; font-weight:700; }
       .mock .nums i.a { background: var(--brand); border-color: var(--brand); color:#fff; }
+      .mock .nums i.cur { border: 2.5px solid var(--fg); }
       .mock .qt { font-weight: 600; margin: 0 0 12px; }
       .mock .op { display:flex; gap:12px; align-items:center; border:1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
       .mock .op i { width:26px; height:26px; border-radius:50%; border:2px solid #94A3B8; display:grid; place-items:center; font-style:normal; font-size:12px; font-weight:800; flex:0 0 auto; }
@@ -664,19 +673,19 @@ pages.get("/", async (c) => {
       <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></span></div>
     <section class="hero">
       <div>
-        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em>.</h1>
+        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em></h1>
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
           <a class="btn primary" href="/demo">Coba demo</a>
-          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
+        <a class="tka lt-cta" href="/latihan"><i aria-hidden="true">✎</i><span><b>Latihan TKA SD</b><small>6 paket Matematika &amp; Bahasa Indonesia, lengkap dengan pembahasan</small></span><span class="go" aria-hidden="true">›</span></a>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
       </div>
       <div class="mock" aria-hidden="true">
         <div class="win">
           <div class="bar"><span>Tryout Matematika</span><span class="time">58:12</span></div>
-          <div class="nums"><i class="a">1</i><i class="a">2</i><i class="a">3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i></div>
+          <div class="nums"><i class="a">1</i><i class="a">2</i><i class="a">3</i><i class="cur">4</i><i>5</i><i>6</i><i>7</i><i>8</i></div>
           <p class="qt">4. Hasil dari ${fracHtml("3/4 + 1/2")} adalah …</p>
           <div class="op on"><i>A</i>${fracHtml("1 1/4")}</div><div class="op"><i>B</i>${fracHtml("1 1/2")}</div><div class="op"><i>C</i>${fracHtml("5/6")}</div><div class="op"><i>D</i>${fracHtml("4/6")}</div>
         </div>
