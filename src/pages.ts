@@ -5,12 +5,13 @@ import { isD1 } from "./d1";
 import { categoryStatsD1 } from "./statsd1";
 import { distractorRows, itemRows } from "./analytics";
 import { Hono } from "hono";
-import { connectDb, withTenant } from "./db";
+import { connectDb, withTenant, edgeCache } from "./db";
 import { requireStaff, requireOwner, type AuthBindings } from "./auth";
 import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
 import { PROMO_JS } from "./promo";
+import { SHOTS } from "./shots";
 import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
@@ -589,6 +590,35 @@ const ulasanSection = (list: Ulasan[]) => {
   </section>`;
 };
 
+// Gambar screenshot untuk beranda (WebP, cache 1 tahun; nama berubah bila isinya diganti).
+pages.get("/img/:name{[a-z-]+\.webp}", (c) => {
+  const b64 = SHOTS[c.req.param("name").replace(/\.webp$/, "")];
+  if (!b64) return c.notFound();
+  const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  return c.body(bin, 200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" });
+});
+
+// Angka pemakaian asli untuk beranda (sekolah yang sudah menjalankan ujian, ujian dikerjakan, soal di bank).
+// Disimpan di cache edge 1 jam supaya hitungan tabel besar tidak dijalankan di setiap kunjungan.
+type Stats = { schools: number; sessions: number; questions: number };
+async function landingStats(c: { env: Parameters<typeof connectDb>[0]; executionCtx: { waitUntil(p: Promise<unknown>): void } }): Promise<Stats | null> {
+  const key = new Request("https://cache.cbt-yuk/landing-stats-v1");
+  try {
+    const hit = await edgeCache().match(key); if (hit) return await hit.json() as Stats;
+  } catch (_) { /* cache tidak tersedia (lokal) */ }
+  try {
+    const r = await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) => tx`select
+      (select count(distinct school_id) from exam_sessions where status in ('submitted','expired'))::int as schools,
+      (select count(*) from exam_sessions where status in ('submitted','expired'))::int as sessions,
+      (select count(*) from questions)::int as questions`);
+    const st = r[0] as unknown as Stats;
+    try { c.executionCtx.waitUntil(edgeCache().put(key, new Response(JSON.stringify(st), { headers: { "Cache-Control": "public, max-age=3600", "Content-Type": "application/json" } }))); } catch (_) {}
+    return st;
+  } catch (_) { return null; }
+}
+// 57 -> "50+", 12.480 -> "12.000+": dibulatkan ke bawah supaya tidak melebih-lebihkan.
+const roundDown = (n: number) => { if (n < 20) return String(n); const p = n < 100 ? 10 : n < 1000 ? 100 : 1000; return (Math.floor(n / p) * p).toLocaleString("id-ID") + "+"; };
+
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
@@ -597,6 +627,7 @@ pages.get("/", async (c) => {
     reviews = await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
       tx`select author, context, rating, body from reviews where hidden = 0 order by created_at desc limit 12`) as unknown as Ulasan[];
   } catch (_) { reviews = []; }
+  const stats = await landingStats(c as never);
   return c.html(base("Aplikasi CBT Sekolah untuk SD, SMP, SMA", `
     <style>
       body.public { background:
@@ -609,11 +640,19 @@ pages.get("/", async (c) => {
       .hero { display:grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items:center; padding: 40px 0 56px; }
       .eyebrow { display:inline-flex; gap:8px; align-items:center; font-size: 13px; font-weight: 700; color: var(--brand); background: var(--soft);
                  border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent); padding: 6px 12px; border-radius: 999px; }
-      .hero h1 { font-size: clamp(36px, 5.4vw, 58px); line-height: 1.02; letter-spacing: -.04em; margin: 18px 0 16px; }
+      .hero h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.06; letter-spacing: -.035em; margin: 0 0 16px; text-wrap: balance; }
       .hero h1 em { font-style: normal; color: var(--brand); }
       .hero .lead { font-size: 18px; color: var(--mut); margin: 0 0 30px; max-width: 46ch; }
-      .cta { display:grid; gap: 10px; max-width: 420px; }
-      .cta .btn { width: 100%; min-height: 54px; font-size: 16px; border-radius: 14px; }
+      .cta { display:flex; flex-wrap: wrap; gap: 10px; }
+      .cta .btn { min-height: 52px; padding: 0 26px; font-size: 16px; border-radius: 14px; }
+      .tka { display:flex; align-items:center; gap: 12px; margin-top: 16px; max-width: 460px; padding: 12px 16px; border-radius: 16px; text-decoration: none; color: #fff;
+        background: linear-gradient(120deg, #F59E0B, #EA580C 45%, #DB2777); box-shadow: 0 10px 24px -14px #EA580C; transition: transform .15s, box-shadow .15s; }
+      .tka, .tka b, .tka small, .tka span, .tka i { color: #fff !important; }
+      .tka:hover { transform: translateY(-1px); box-shadow: 0 14px 28px -14px #EA580C; }
+      .tka:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+      .tka i { font-style: normal; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px; display:grid; place-items:center; background: rgba(255,255,255,.2); font-size: 18px; }
+      .tka b { display:block; font-size: 15.5px; } .tka small { display:block; font-size: 13px; opacity: .95; } .tka .go { margin-left: auto; font-size: 20px; }
+      @media (max-width: 520px) { .cta .btn { flex: 1 1 100%; } }
       .cta .btn.ghost { background: transparent; border-color: transparent; box-shadow:none; color: var(--fg); font-weight: 600; }
       .cta .btn.ghost b { color: var(--brand); }
       .stu { margin-top: 18px; font-size: 14px; color: var(--mut); }
@@ -635,6 +674,26 @@ pages.get("/", async (c) => {
       /* Pengguna yang mematikan efek animasi (umum di laptop Windows): tetap bergeser, tapi lebih pelan. Tetap berhenti saat diarahkan/disentuh. */
       @media (prefers-reduced-motion: reduce) { .rv-track { animation-duration: 90s; } }
       /* Ilustrasi layar ujian */
+      .stats { display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 40px; }
+      .stats div { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+      .stats b { display:block; font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -.03em; color: var(--fg); font-variant-numeric: tabular-nums; }
+      .stats span { color: var(--mut); font-size: 14px; }
+      @media (max-width: 640px) { .stats { grid-template-columns: 1fr; gap: 8px; } .stats div { display:flex; align-items:baseline; gap: 10px; padding: 14px 16px; } .stats b { font-size: 24px; } }
+      .how { margin: 0 0 48px; padding: clamp(20px, 4vw, 36px); border-radius: 24px; background: var(--surface); border: 1px solid var(--line); }
+      .how h2 { margin: 0 0 18px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; }
+      .how ol { list-style: none; padding: 0; margin: 0 0 22px; display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: st; }
+      .how li { counter-increment: st; display:flex; flex-direction:column; gap: 6px; }
+      .how li::before { content: counter(st); width: 34px; height: 34px; border-radius: 50%; display:grid; place-items:center; font-weight: 800; color: var(--brand); background: var(--soft); margin-bottom: 4px; }
+      .how li b { font-size: 16.5px; } .how li span { color: var(--mut); font-size: 14.5px; line-height: 1.55; }
+      .how .btn { min-height: 48px; padding: 0 24px; }
+      @media (max-width: 720px) { .how ol { grid-template-columns: 1fr; } }
+      .mock .chip .ok { color: #16A34A; font-weight: 800; }
+      .shots { margin: 0 0 44px; } .shots h2 { margin: 0 0 4px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; } .shots > p { margin: 0 0 18px; }
+      .shrow { display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+      .shrow figure { margin: 0; }
+      .shrow img { width: 100%; height: auto; aspect-ratio: 1 / 2; object-fit: cover; object-position: top; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 20px 40px -24px rgba(15,23,42,.35); background: var(--surface); }
+      .shrow figcaption { margin-top: 12px; font-size: 14.5px; color: var(--mut); } .shrow figcaption b { display:block; color: var(--fg); font-size: 16px; margin-bottom: 2px; }
+      @media (max-width: 720px) { .shrow { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; } .shrow figure { scroll-snap-align: start; } }
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
       .mock .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom: 14px; font-weight: 700; font-size: 14px; }
@@ -642,6 +701,7 @@ pages.get("/", async (c) => {
       .mock .nums { display:flex; gap:6px; margin-bottom: 14px; flex-wrap: wrap; }
       .mock .nums i { width:28px; height:28px; border-radius:50%; border:1.5px solid var(--line); display:grid; place-items:center; font-style:normal; font-size:12px; font-weight:700; }
       .mock .nums i.a { background: var(--brand); border-color: var(--brand); color:#fff; }
+      .mock .nums i.cur { border: 2.5px solid var(--fg); }
       .mock .qt { font-weight: 600; margin: 0 0 12px; }
       .mock .op { display:flex; gap:12px; align-items:center; border:1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
       .mock .op i { width:26px; height:26px; border-radius:50%; border:2px solid #94A3B8; display:grid; place-items:center; font-style:normal; font-size:12px; font-weight:800; flex:0 0 auto; }
@@ -664,24 +724,24 @@ pages.get("/", async (c) => {
       <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></span></div>
     <section class="hero">
       <div>
-        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em>.</h1>
+        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em></h1>
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
           <a class="btn primary" href="/demo">Coba demo</a>
-          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
+        <a class="tka lt-cta" href="/latihan"><i aria-hidden="true">✎</i><span><b>Latihan TKA SD</b><small>6 paket Matematika &amp; Bahasa Indonesia, lengkap dengan pembahasan</small></span><span class="go" aria-hidden="true">›</span></a>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
       </div>
       <div class="mock" aria-hidden="true">
         <div class="win">
           <div class="bar"><span>Tryout Matematika</span><span class="time">58:12</span></div>
-          <div class="nums"><i class="a">1</i><i class="a">2</i><i class="a">3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i></div>
+          <div class="nums"><i class="a">1</i><i class="a">2</i><i class="a">3</i><i class="cur">4</i><i>5</i><i>6</i><i>7</i><i>8</i></div>
           <p class="qt">4. Hasil dari ${fracHtml("3/4 + 1/2")} adalah …</p>
           <div class="op on"><i>A</i>${fracHtml("1 1/4")}</div><div class="op"><i>B</i>${fracHtml("1 1/2")}</div><div class="op"><i>C</i>${fracHtml("5/6")}</div><div class="op"><i>D</i>${fracHtml("4/6")}</div>
         </div>
-        <div class="chip c1"><span class="dotg"></span>28 siswa sedang mengerjakan</div>
-        <div class="chip c2">Nilai rata-rata 84,5</div>
+        <div class="chip c1"><span class="ok">✓</span>Jawaban tersimpan otomatis</div>
+        <div class="chip c2">Nilai keluar otomatis</div>
       </div>
     </section>
     <script>
@@ -692,7 +752,30 @@ pages.get("/", async (c) => {
         if (n >= 3) { location.href = '/masuk'; return; }
         go = setTimeout(() => { if (n === 1) location.href = '/'; n = 0; }, 700); }); })();
     </script>
+    ${stats && stats.sessions >= 50 ? `<section class="stats" aria-label="Pemakaian CBT Yuk">
+      <div><b>${roundDown(stats.schools)}</b><span>sekolah sudah menjalankan ujian</span></div>
+      <div><b>${roundDown(stats.sessions)}</b><span>ujian dikerjakan siswa</span></div>
+      <div><b>${roundDown(stats.questions)}</b><span>soal di bank soal guru</span></div>
+    </section>` : ""}
     ${ulasanSection(reviews)}
+    <section class="how" aria-labelledby="howH">
+      <h2 id="howH">Mulai dalam 3 langkah</h2>
+      <ol>
+        <li><b>Daftarkan sekolah</b><span>Masuk dengan akun Google. Anda otomatis jadi admin sekolah.</span></li>
+        <li><b>Masukkan siswa dan soal</b><span>Impor siswa dari Excel. Soal cukup diunggah dari file Word yang sudah ada.</span></li>
+        <li><b>Buat ujian dan cetak kartu login</b><span>Pilih kelas dan jadwal, cetak kartu berisi username dan PIN, lalu awasi dari HP.</span></li>
+      </ol>
+      <a class="btn primary" href="/masuk">Daftarkan sekolah</a>
+    </section>
+    <section class="shots" aria-labelledby="shH">
+      <h2 id="shH">Seperti ini di HP siswa</h2>
+      <p class="muted">Tampilan asli dari Latihan TKA SD di CBT Yuk. Ujian sekolah memakai tampilan yang sama.</p>
+      <div class="shrow">
+        <figure><img src="/img/tka-gambar.webp" width="585" height="1170" loading="lazy" decoding="async" alt="Soal pilihan ganda dengan gambar bangun datar di layar HP"><figcaption><b>Soal bergambar</b>Gambar, pecahan, dan rumus tampil rapi di layar kecil.</figcaption></figure>
+        <figure><img src="/img/tka-kategori.webp" width="585" height="1170" loading="lazy" decoding="async" alt="Soal Sesuai atau Tidak Sesuai dengan tombol pilihan per pernyataan"><figcaption><b>Bentuk soal seperti TKA</b>Pilihan ganda, PG kompleks, dan Sesuai/Tidak Sesuai.</figcaption></figure>
+        <figure><img src="/img/tka-nilai.webp" width="585" height="1170" loading="lazy" decoding="async" alt="Halaman nilai 90 dengan rincian per elemen dan pembahasan"><figcaption><b>Nilai langsung keluar</b>Rincian per elemen, kunci, dan pembahasan tiap soal.</figcaption></figure>
+      </div>
+    </section>
     <section class="feats">
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><h3>Nilai otomatis</h3><p>Pilihan ganda, isian, menjodohkan langsung dinilai. Uraian tinggal dikoreksi.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><h3>Anti-curang</h3><p>Deteksi pindah tab, kunci otomatis, soal dan pilihan diacak.</p></div>
@@ -1006,7 +1089,7 @@ pages.get("/app", async (c) => {
   const steps: Array<[boolean, string, string, string, string]> = [
     [k.classes > 0, "Buat kelas", "Misalnya X-IPA-1. Siswa dan ujian dikelompokkan per kelas.", "/app/students", "Buat kelas"],
     [k.students > 0, "Masukkan siswa", "Satu per satu atau sekaligus dari Excel. Username dan PIN dibuat otomatis.", "/app/students", "Tambah siswa"],
-    [k.questions > 0, "Tulis soal", "Pilihan ganda, isian, uraian, menjodohkan, dan lainnya.", "/app/questions", "Buka bank soal"],
+    [k.questions > 0, "Masukkan soal", "Ketik langsung, atau unggah file Word/PDF yang sudah ada. Pilihan ganda, isian, uraian, menjodohkan, dan lainnya.", "/app/questions", "Buka bank soal"],
     [k.published > 0, "Buat & jadwalkan ujian", "Pilih soal, kelas peserta, durasi, lalu buka ujiannya.", "/app/exams/new", "Buat ujian"],
   ];
   const doneCount = steps.filter((x) => x[0]).length;
@@ -1062,7 +1145,7 @@ pages.get("/app", async (c) => {
     ${doneCount < steps.length ? `
     <div class="card">
       <h2 style="margin-bottom:2px">Mulai di sini</h2>
-      <p class="muted" style="margin:0">${doneCount} dari ${steps.length} langkah selesai. Ikuti urutannya; setiap langkah tercentang otomatis.</p>
+      <p class="muted" style="margin:0">${doneCount} dari ${steps.length} langkah selesai. Ikuti urutannya; setiap langkah tercentang otomatis. Bingung? <a href="${HELP_WA}" target="_blank" rel="noopener">Chat admin</a>.</p>
       <div class="progress"><i style="width:${(doneCount / steps.length) * 100}%"></i></div>
       <ol class="steps" style="margin-top:8px">${stepList}</ol>
     </div>` : ""}
@@ -1095,10 +1178,11 @@ pages.get("/app", async (c) => {
       .runc .rn { display:grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
       .runc .rn span { background: var(--paper); border-radius: 10px; padding: 6px; text-align:center; font-size: 12px; color: var(--mut); display:flex; flex-direction:column; }
       .runc .rn b { font-size: 18px; color: var(--fg); } .runc .rn .lk { background: #FEF2F2; } .runc .rn .lk b { color: var(--danger); }
+      .two:has(> .card:only-child) { grid-template-columns: 1fr; }
     </style>
 
     <div class="two">
-      <div class="card"><h2>Sedang berjalan</h2>${liveRows}</div>
+      ${runCards ? "" : `<div class="card"><h2>Sedang berjalan</h2>${liveRows}</div>`}
       <div class="card">
         <h2>Akan datang</h2>
         ${upcoming || `<p class="muted" style="margin:0">Tidak ada draf atau ujian terjadwal.</p>`}
@@ -4865,7 +4949,7 @@ pages.get("/masuk", async (c) => {
       .pwlogin { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
       .pwlogin summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: 14px; min-height: 44px; display:flex; align-items:center; }
     </style>
-    <div class="mk-top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/demo">Cobain gratis</a></div>
+    <div class="mk-top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/demo">Coba demo</a></div>
     <div class="mk-head"><h1>Masuk atau daftar</h1><p>Pilih sesuai keperluan Anda.</p></div>
     <div class="mk">
       <section class="card">
