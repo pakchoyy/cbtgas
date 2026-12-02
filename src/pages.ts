@@ -85,7 +85,17 @@ const seoHead = (title: string) => { const m = SEO[title]; if (!m) return `<titl
 <link rel="canonical" href="${u}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CBT Yuk"><meta property="og:locale" content="id_ID">
 <meta property="og:title" content="${e(m.t)}"><meta property="og:description" content="${e(m.d)}"><meta property="og:url" content="${u}">
-<meta name="twitter:card" content="summary">`; };
+<meta name="twitter:card" content="summary">${ld(m.path)}`; };
+// Data terstruktur (schema.org) agar Google mengenali jenis halaman.
+const ld = (path: string) => {
+  const j = (o: unknown) => `\n<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
+  if (path === "/") return j({ "@context": "https://schema.org", "@type": "WebApplication", name: "CBT Yuk", url: "https://cbt-yuk.web.id/",
+    applicationCategory: "EducationalApplication", operatingSystem: "Web, Android, iOS, Windows", inLanguage: "id",
+    description: SEO["Ujian sekolah online"].d, audience: { "@type": "EducationalAudience", educationalRole: "teacher" } });
+  if (path === "/latihan") return j({ "@context": "https://schema.org", "@type": "ItemList", name: "Latihan TKA SD", inLanguage: "id",
+    itemListElement: MAPEL.flatMap((m) => m.pakets).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: `https://cbt-yuk.web.id/latihan/${p.id}`, name: p.title.replace(/ · /g, " ") })) });
+  return "";
+};
 
 const base = (title: string, body: string, opts: { nav?: boolean; role?: string } = {}) => `<!doctype html>
 <html lang="id">

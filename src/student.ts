@@ -56,9 +56,9 @@ export const student = new Hono<{ Bindings: Bindings }>();
 
 // ===== HTML helpers =====
 
-const page = (title: string, body: string): string => `<!doctype html>
+const page = (title: string, body: string, head = ""): string => `<!doctype html>
 <html lang="id" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · CBT Yuk</title>
+<title>${title} · CBT Yuk</title>${head}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <meta name="theme-color" content="#F5F7FB">
@@ -1977,9 +1977,21 @@ student.post("/s/take/:sid/submit", async (c) => {
 });
 
 // ===== Latihan TKA SD (publik, tanpa login): tampilan sama dengan ujian CBT, dinilai di browser =====
-export function latihanPage(p: { id: string; title: string; minutes: number; stims: Record<string, string>; qs: unknown[] }): string {
+export function latihanPage(p: { id: string; title: string; sub?: string; minutes: number; stims: Record<string, string>; qs: unknown[] }): string {
   const data = JSON.stringify(p).replace(/</g, "\\u003c");
-  return page(esc(p.title), `
+  // SEO per paket: judul, deskripsi, canonical, dan data terstruktur Quiz.
+  const name = p.title.replace(/ · /g, " "), mapel = /matematika/.test(p.id) ? "Matematika" : "Bahasa Indonesia";
+  const url = `https://cbt-yuk.web.id/latihan/${p.id}`;
+  const desc = `Latihan TKA SD ${mapel} ${p.title.split(" · ").pop()}: ${p.qs.length} soal, ${p.minutes} menit, sesuai kisi-kisi TKA SD. Ada soal bergambar, PG kompleks, dan soal kategori. Nilai dan pembahasan tiap soal keluar setelah selesai.`;
+  const e = (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const head = `
+<meta name="description" content="${e(desc)}"><link rel="canonical" href="${url}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CBT Yuk"><meta property="og:locale" content="id_ID">
+<meta property="og:title" content="${e(name)}"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${url}">
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "Quiz", name, url, description: desc, inLanguage: "id",
+    educationalLevel: "Kelas 6 SD", about: { "@type": "Thing", name: mapel }, assesses: `TKA SD ${mapel}`, numberOfQuestions: p.qs.length, timeRequired: `PT${p.minutes}M`,
+    isAccessibleForFree: true, provider: { "@type": "Organization", name: "CBT Yuk", url: "https://cbt-yuk.web.id/" } }).replace(/</g, "\\u003c")}</script>`;
+  return page(`Latihan ${esc(name)}`, `
     <style>
       .lt-stim { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; max-height: 46vh; overflow: auto; }
       .lt-stim p { font-size: 15.5px !important; margin: 6px 0; } .lt-tt { font-weight: 800; }
@@ -2164,5 +2176,5 @@ export function latihanPage(p: { id: string; title: string; minutes: number; sti
       else if (st.end) { $('gateBtn').textContent = 'Lanjutkan (layar penuh)'; }
     })();
     </script>
-  `);
+  `, head);
 }
