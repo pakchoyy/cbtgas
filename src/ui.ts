@@ -363,7 +363,7 @@ export const SHARED_CSS = `
   .sf-col a:focus-visible, .sf-bot a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
   .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; }
   .sf-col a:hover { color: var(--brand); }
-  .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; }
+  .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; }
   @media (max-width: 640px) { .sf-in { grid-template-columns: auto 1fr; column-gap: 36px; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
 
   /* Kartu folder (kategori soal, kelas) */
@@ -450,5 +450,5 @@ export const SHARED_CSS = `
   .install-act { grid-column: 1 / -1; display:flex; gap: 8px; justify-content:flex-end; }
   @keyframes rise { from { transform: translate(-50%, 16px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *:not(.rv-track) { transition: none !important; animation: none !important; } }
 `;

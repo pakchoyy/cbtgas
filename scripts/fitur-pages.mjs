@@ -24,7 +24,7 @@ const FEATURES = [
     sections: [
       { h: "Tujuh tipe soal", items: [
         "Pilihan ganda dan pilihan ganda kompleks (lebih dari satu jawaban benar).",
-        "Benar/salah, benar/salah tabel, dan isian.",
+        "Benar/salah, tabel kategori (Benar/Salah, Sesuai/Tidak Sesuai, atau label sendiri), dan isian.",
         "Uraian dan menjodohkan.",
       ] },
       { h: "Unggah dari Word", items: [
@@ -251,8 +251,10 @@ summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:
 details p{margin:6px 0 0;color:var(--mut)}
 .grid{display:grid;gap:12px;grid-template-columns:1fr;padding:0;margin:0;list-style:none}
 @media (min-width:560px){.grid{grid-template-columns:1fr 1fr}}
-.grid a{display:block;height:100%;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:var(--fg);box-shadow:var(--shadow)}
-.grid a strong{display:block;color:var(--brand);margin-bottom:4px}
+.grid a{display:block;height:100%;transition:border-color .15s,transform .15s;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:var(--fg);box-shadow:var(--shadow)}
+.grid a:hover{border-color:var(--brand);transform:translateY(-1px)}
+.grid a svg{width:36px;height:36px;padding:7px;border-radius:10px;background:var(--soft);fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;margin-bottom:10px}
+.grid a strong{display:block;color:var(--fg);font-size:16.5px;margin-bottom:4px}
 .grid a span{color:var(--mut);font-size:14.5px}
 .foot{border-top:1px solid var(--line);margin-top:32px;padding:18px 0;font-size:14px;color:var(--mut)}
 .foot a{color:var(--mut);margin-right:12px;display:inline-block;padding:4px 0}
@@ -336,12 +338,25 @@ ${f.sections.map((s) => `<section class="card"><h2>${esc(s.h)}</h2><ul>${s.items
   });
 };
 
+// Kartu ringkas di /fitur/: judul pendek dan kalimat biasa (judul SEO panjang tetap dipakai di halaman tiap fitur).
+const CARDS = {
+  "bank-soal": ["Bank soal", "Ketik soal atau unggah dari Word. Tujuh tipe soal, tersimpan per kategori dan bisa dipakai lagi.", "M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h6"],
+  "ujian-online": ["Buat ujian", "Pilih kelas dan soal, atur jadwal dan token, lalu bagikan ke siswa lewat WhatsApp.", "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"],
+  "pantau-ujian": ["Pantau langsung", "Lihat siapa yang sedang mengerjakan, tambah waktu, kirim pesan, atau buka kunci siswa dari satu layar.", "M3 12h4l3-8 4 16 3-8h4"],
+  "anti-curang": ["Anti-curang", "Layar penuh wajib, keluar layar tercatat, dan siswa terkunci sampai pengawas membuka. Soal dan pilihan diacak.", "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"],
+  "nilai-otomatis": ["Nilai otomatis", "PG, isian, dan menjodohkan dinilai begitu siswa mengumpulkan. Ada rekap Excel dan analisis tiap butir soal.", "M5 12l4 4 10-10"],
+  "impor-siswa-kartu-login": ["Siswa dan kartu login", "Impor siswa dari Excel. Username dan PIN dibuat otomatis, kartu login siap cetak di A4.", "M3 5h18v14H3zM7 10h4M7 14h6M15 9h3v4h-3z"],
+  "internet-putus": ["Tahan internet putus", "Jawaban tersimpan di HP siswa dan terkirim sendiri begitu sinyal kembali.", "M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01"],
+};
+const EXTRA_CARD = ["/latihan", "Latihan TKA SD", "6 paket Matematika dan Bahasa Indonesia, 30 soal per paket, lengkap dengan pembahasan. Bisa dikerjakan tanpa daftar.", "M4 20h4l11-11-4-4L4 16zM13 7l4 4"];
+const card = (href, t, d, ic) => `<li><a href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ic}"/></svg><strong>${esc(t)}</strong><span>${esc(d)}</span></a></li>`;
+
 const renderIndex = () => {
   const body = `
 <h1>Fitur CBT Yuk untuk ujian sekolah</h1>
 <p class="lead">${esc(INDEX.lead)}</p>
 ${cta}
-<section><h2>Pilih fitur</h2><ul class="grid">${FEATURES.map((x) => `<li><a href="/fitur/${x.slug}"><strong>${esc(x.name)}</strong><span>${esc(x.desc)}</span></a></li>`).join("")}</ul></section>
+<section><h2>Pilih fitur</h2><ul class="grid">${FEATURES.map((x) => { const c = CARDS[x.slug] || [x.name, x.desc, "M5 12h14"]; return card(`/fitur/${x.slug}`, c[0], c[1], c[2]); }).join("")}${card(...EXTRA_CARD)}</ul></section>
 `;
   return pageHtml({
     path: "/fitur/",
