@@ -603,7 +603,9 @@ pages.get("/", async (c) => {
         radial-gradient(900px 500px at 85% -10%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 60%),
         radial-gradient(700px 420px at -10% 10%, color-mix(in srgb, #A78BFA 14%, transparent), transparent 60%), var(--paper); }
       .top { display:flex; align-items:center; justify-content:space-between; padding: 20px 0; }
-      .top a.small { font-size: 14px; font-weight: 600; color: var(--fg); text-decoration: none; }
+      .top a.small { font-size: 15px; font-weight: 600; color: var(--fg); text-decoration: none; padding: 10px 4px; }
+      .top a.small:hover { color: var(--brand); }
+      .topr { display:flex; align-items:center; gap: 20px; }
       .hero { display:grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items:center; padding: 40px 0 56px; }
       .eyebrow { display:inline-flex; gap:8px; align-items:center; font-size: 13px; font-weight: 700; color: var(--brand); background: var(--soft);
                  border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent); padding: 6px 12px; border-radius: 999px; }
@@ -625,13 +627,13 @@ pages.get("/", async (c) => {
       .rv-track { display:flex; gap: 14px; width: max-content; padding: 0 16px; animation: rv-run 48s linear infinite; }
       .rv-vp:hover .rv-track, .rv-vp:focus-within .rv-track, .rv-vp:active .rv-track { animation-play-state: paused; }
       @keyframes rv-run { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 7px)); } }
-      .rv { margin: 0; width: 300px; flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px;
+      .rv { margin: 0; width: 300px; flex: 0 0 auto; justify-content: flex-start !important; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px;
         box-shadow: 0 10px 30px -18px rgba(15,23,42,.25); display:flex; flex-direction:column; justify-content:space-between; gap: 14px; }
       .rv-st { color: #F59E0B; font-size: 15px; letter-spacing: 2px; } .rv-st i { font-style: normal; color: var(--line); }
       .rv blockquote { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--fg); }
-      .rv blockquote::before { content: "\\201C"; display:block; font-size: 34px; line-height: .6; color: var(--brand); margin-bottom: 6px; font-weight: 800; }
-      .rv figcaption { display:flex; flex-direction:column; gap: 2px; font-size: 14px; } .rv figcaption span { color: var(--mut); font-size: 13px; }
-      @media (prefers-reduced-motion: reduce) { .rv-track { animation: none; } .rv-vp { overflow-x: auto; } .rv-track .rv[aria-hidden] { display: none; } }
+      .rv figcaption { margin-top: auto; display:flex; flex-direction:column; gap: 2px; font-size: 14px; } .rv figcaption span { color: var(--mut); font-size: 13px; }
+      /* Pengguna yang mematikan efek animasi (umum di laptop Windows): tetap bergeser, tapi lebih pelan. Tetap berhenti saat diarahkan/disentuh. */
+      @media (prefers-reduced-motion: reduce) { .rv-track { animation-duration: 90s; } }
       /* Ilustrasi layar ujian */
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
@@ -658,8 +660,8 @@ pages.get("/", async (c) => {
       @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
     </style>
     <div class="top"><a class="brand" href="/" id="secret">${LOGO}</a>
-      <a class="small" href="/fitur/">Fitur</a>
-      <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></div>
+      <span class="topr"><a class="small" href="/fitur/">Fitur</a>
+      <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></span></div>
     <section class="hero">
       <div>
         <h1>Aplikasi CBT sekolah untuk <em>ujian online</em>.</h1>
