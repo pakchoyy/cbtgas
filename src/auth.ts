@@ -14,7 +14,9 @@
 // Env/secret yang dibutuhkan di Worker:
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (secret), SESSION_SECRET (secret), APP_ORIGIN.
 
-import { findStaffByEmail, registerSchool, resolveSchool } from "./dbfn";
+import { findStaffByEmail, findStaffForPassword, registerSchool, resolveSchool } from "./dbfn";
+import { verifyPin } from "./hash";
+import { checkOrLimit } from "./ratelimit";
 import { Hono } from "hono";
 import { SHARED_CSS } from "./ui";
 import { connectDb, type DbEnv, withTenant } from "./db";
@@ -39,6 +41,10 @@ type Mode = "login" | "register";
 const SESSION_COOKIE = "cbt_sess";
 const STATE_COOKIE = "oauth_state";
 const PENDING_COOKIE = "pending_registration";
+// Email Google terakhir yang berhasil masuk: login berikutnya langsung ke akun itu (login_hint) tanpa pemilih akun.
+// Dihapus saat keluar. "?ganti=1" memaksa pemilih akun.
+const HINT_COOKIE = "cbt_hint";
+const HINT_TTL = 60 * 60 * 24 * 180; // 180 hari
 const SESSION_TTL = 60 * 60 * 8; // 8 jam
 
 function redirectUri(origin: string): string {
@@ -69,9 +75,11 @@ auth.get("/auth/google/start", (c) => {
     response_type: "code",
     scope: "openid email profile",
     access_type: "online",
-    prompt: "select_account",
     state,
   });
+  const hint = mode === "login" && c.req.query("ganti") !== "1" ? readCookie(c.req.header("Cookie"), HINT_COOKIE) : null;
+  if (hint) params.set("login_hint", decodeURIComponent(hint));
+  else params.set("prompt", "select_account");
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
   const h = new Headers({ Location: url });
   // state cookie: 10 menit, cukup untuk round-trip
@@ -117,12 +125,12 @@ auth.get("/auth/google/callback", async (c) => {
   const headers = new Headers({ "Set-Cookie": clearCookie(STATE_COOKIE) });
 
   if (mode === "register") {
-    // Simpan email+sub di cookie HttpOnly, ditandatangani, 10 menit.
+    // Simpan email+sub di cookie HttpOnly, ditandatangani, 1 jam (mengisi formulir bisa lama).
     const pending = await sign(
-      { uid: "", sid: "", role: "admin", email, exp: Math.floor(Date.now() / 1000) + 600 } as Session,
+      { uid: "", sid: "", role: "admin", email, exp: Math.floor(Date.now() / 1000) + 3600 } as Session,
       c.env.SESSION_SECRET,
     );
-    headers.append("Set-Cookie", cookieHeader(PENDING_COOKIE, `${pending}|${ui.sub}`, { maxAge: 600 }));
+    headers.append("Set-Cookie", cookieHeader(PENDING_COOKIE, `${pending}|${ui.sub}`, { maxAge: 3600 }));
     headers.set("Location", `${c.env.APP_ORIGIN}/register`);
     return new Response(null, { status: 302, headers });
   }
@@ -135,6 +143,7 @@ auth.get("/auth/google/callback", async (c) => {
     if ((await sql`select 1 from system_owners where email = ${email}`).length) {
       const own: Session = { uid: "", sid: "", role: "owner", email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL };
       headers.append("Set-Cookie", cookieHeader(SESSION_COOKIE, await sign(own, c.env.SESSION_SECRET), { maxAge: SESSION_TTL }));
+      headers.append("Set-Cookie", cookieHeader(HINT_COOKIE, encodeURIComponent(email), { maxAge: HINT_TTL }));
       headers.set("Location", `${c.env.APP_ORIGIN}/owner`);
       return new Response(null, { status: 302, headers });
     }
@@ -161,6 +170,7 @@ auth.get("/auth/google/callback", async (c) => {
   };
   const cookie = await sign(session, c.env.SESSION_SECRET);
   headers.append("Set-Cookie", cookieHeader(SESSION_COOKIE, cookie, { maxAge: SESSION_TTL }));
+  headers.append("Set-Cookie", cookieHeader(HINT_COOKIE, encodeURIComponent(email), { maxAge: HINT_TTL }));
   headers.set("Location", `${c.env.APP_ORIGIN}/app`);
   return new Response(null, { status: 302, headers });
 });
@@ -220,9 +230,44 @@ auth.post("/auth/register-school", async (c) => {
   return new Response(JSON.stringify({ ok: true, school_id: schoolId }), { status: 201, headers });
 });
 
+// Masuk dengan email + password (untuk guru yang tidak memakai akun Google). Password dibuat admin di "Guru & admin".
+// Perlindungan: 60/menit per IP, 10/menit per email, akun terkunci 15 menit setelah 5 password salah.
+auth.post("/auth/login-password", async (c) => {
+  const rl = await checkOrLimit(c.env, c.req.raw.headers, "staff_pw", 60);
+  if (rl) return rl;
+  const body = await c.req.json().catch(() => null) as null | { email?: string; password?: string };
+  const email = String(body?.email ?? "").trim().toLowerCase(), password = String(body?.password ?? "");
+  if (!email || !password) return c.json({ error: "Isi email dan password." }, 400);
+  const rle = await checkOrLimit(c.env, c.req.raw.headers, "staff_pw_e", 10, "e:" + email.slice(0, 120));
+  if (rle) return rle;
+  const sql = connectDb(c.env);
+  type Cand = { user_id: string; school_id: string; role: Session["role"]; password_hash: string; pw_failed: number; pw_locked_until: string | null };
+  const cands = await findStaffForPassword(sql, email) as unknown as Cand[];
+  const locked = (x: Cand) => !!x.pw_locked_until && new Date(x.pw_locked_until).getTime() > Date.now();
+  let hit: Cand | null = null;
+  for (const x of cands) if (!locked(x) && await verifyPin(password, x.password_hash)) { hit = x; break; }
+  if (!hit) {
+    if (cands.length === 1) {
+      const x = cands[0];
+      if (locked(x)) return c.json({ error: "Akun terkunci 15 menit karena password salah berkali-kali. Coba lagi nanti atau minta admin membuat password baru." }, 423);
+      const next = x.pw_failed + 1, lock = next >= 5 ? new Date(Date.now() + 15 * 60_000).toISOString() : null;
+      await withTenant(sql, { schoolId: x.school_id, role: x.role, userId: x.user_id }, (tx) =>
+        tx`update users set pw_failed = ${next}, pw_locked_until = ${lock} where id = ${x.user_id}`);
+    }
+    return c.json({ error: "Email atau password salah." }, 401);
+  }
+  if (hit.pw_failed || hit.pw_locked_until) await withTenant(sql, { schoolId: hit.school_id, role: hit.role, userId: hit.user_id }, (tx) =>
+    tx`update users set pw_failed = 0, pw_locked_until = null where id = ${hit!.user_id}`);
+  const session: Session = { uid: hit.user_id, sid: hit.school_id, role: hit.role, email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL };
+  const headers = new Headers({ "Content-Type": "application/json" });
+  headers.append("Set-Cookie", cookieHeader(SESSION_COOKIE, await sign(session, c.env.SESSION_SECRET), { maxAge: SESSION_TTL }));
+  return new Response(JSON.stringify({ ok: true, redirect: "/app" }), { headers });
+});
+
 auth.post("/auth/logout", (c) => {
   const h = new Headers({ Location: "/" });
   h.append("Set-Cookie", clearCookie(SESSION_COOKIE));
+  h.append("Set-Cookie", clearCookie(HINT_COOKIE)); // komputer bersama: guru berikutnya memilih akunnya sendiri
   return new Response(null, { status: 302, headers: h });
 });
 

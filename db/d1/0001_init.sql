@@ -33,7 +33,8 @@ CREATE TABLE schools (
   concurrent_quota  integer NOT NULL DEFAULT 300,
   active      integer NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   privacy_consent_at text,
-  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  cert_style  text CHECK (cert_style IS NULL OR json_valid(cert_style))  -- tampilan sertifikat (tema, judul, penanda tangan)
 );
 
 -- ===== Pengguna staf =====
@@ -48,6 +49,9 @@ CREATE TABLE users (
   google_sub text,
   active     integer NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  password_hash text,                         -- login email + password (opsional, di samping Google)
+  pw_failed  integer NOT NULL DEFAULT 0,
+  pw_locked_until text,
   UNIQUE (school_id, email)
 );
 
@@ -182,6 +186,8 @@ CREATE TABLE exams (
   ends_at    text,
   status     text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','open','closed')),
   created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  content_rev integer NOT NULL DEFAULT 0,  -- naik tiap soal ujian ini diubah; layar siswa memuat ulang soal bila berbeda
+  hemat integer NOT NULL DEFAULT 0 CHECK (hemat IN (0,1)),  -- mode hemat: kiriman jawaban/sinyal online lebih jarang
   CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
 );
 
@@ -220,6 +226,7 @@ CREATE TABLE exam_sessions (
   unlock_tries integer NOT NULL DEFAULT 0,
   lock_count integer NOT NULL DEFAULT 0,
   question_order text CHECK (question_order IS NULL OR json_valid(question_order)),
+  answered_count integer NOT NULL DEFAULT 0,  -- jumlah soal berjawaban; dibaca layar pantau tanpa menghitung ulang answers
   UNIQUE (exam_id, student_id)
 );
 
@@ -305,10 +312,26 @@ CREATE INDEX users_school            ON users (school_id);
 CREATE INDEX students_school_class   ON students (school_id, class_id);
 CREATE INDEX students_username       ON students (lower(username));   -- login tanpa kode sekolah
 CREATE INDEX questions_school_cat    ON questions (school_id, category_id);
+CREATE TABLE reviews (
+  id          text PRIMARY KEY DEFAULT (lower(hex(randomblob(8)))),
+  school_id   text REFERENCES schools(id) ON DELETE CASCADE,   -- NULL = ulasan awal yang dipasang pengelola
+  user_id     text REFERENCES users(id) ON DELETE SET NULL,
+  exam_id     text REFERENCES exams(id) ON DELETE SET NULL,
+  author      text NOT NULL,             -- nama yang tampil, mis. "Pak Sudarno"
+  context     text NOT NULL DEFAULT '',  -- keterangan kecil, mis. nama sekolah / ujian
+  rating      integer NOT NULL DEFAULT 5 CHECK (rating BETWEEN 1 AND 5),
+  body        text NOT NULL CHECK (length(body) BETWEEN 5 AND 400),
+  hidden      integer NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)),
+  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE UNIQUE INDEX reviews_user_exam ON reviews (user_id, exam_id) WHERE exam_id IS NOT NULL;
+CREATE INDEX reviews_public ON reviews (hidden, created_at);
+
 CREATE INDEX exams_school_status     ON exams (school_id, status, starts_at);
 CREATE INDEX exams_group             ON exams (group_id, group_position);
 CREATE INDEX exam_sessions_exam      ON exam_sessions (exam_id, status);
 CREATE INDEX exam_sessions_student   ON exam_sessions (student_id);
+CREATE INDEX exam_sessions_due       ON exam_sessions (school_id, status, deadline_at);  -- catchUp: sesi aktif yang lewat waktu
 CREATE INDEX answers_school_session  ON answers (school_id, session_id);
 CREATE INDEX violations_session      ON violations (session_id);
 CREATE INDEX scores_exam             ON scores (exam_id);

@@ -349,3 +349,298 @@ test("cron D1: sesi kedaluwarsa diproses bertahap (5 per jalan), sisa ujian & be
   assert.equal(await done(), 12);
   assert.equal((await w.open`select count(*) as n from scores`)[0].n, 12); // tiap sesi kedaluwarsa bernilai
 });
+
+test("gambar per pilihan: simpan, edit tanpa hilang, ikut diacak, tidak membebani daftar soal", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const send = (p: string, body: unknown, method = "POST") => w.call(p, { ...json(body), method, cookie });
+  const A = "data:image/png;base64,QUFB", C = "data:image/png;base64,Q0ND";
+  // pilihan tanpa teks boleh bila bergambar; tanpa teks DAN tanpa gambar ditolak
+  assert.equal((await send("/api/questions", { type: "pg", text: "Gambar segitiga?", options: ["", "Kotak", ""], option_images: [A, "", ""], correct: 0 })).status, 400);
+  const r = await jsonOf(await send("/api/questions", { type: "pg", text: "Gambar segitiga?", options: ["", "Kotak", "Lingkaran"], option_images: [A, "", C], correct: 0 }));
+  assert.ok(r.id, JSON.stringify(r));
+  const [row] = await w.open`select content from questions where id = ${r.id}`;
+  assert.deepEqual(row.content.option_images, [A, null, C]);
+  // gambar bukan data:image ditolak
+  assert.equal((await send("/api/questions", { type: "pg", text: "x", options: ["a", "b"], option_images: ["javascript:alert(1)", ""], correct: 0 })).status, 400);
+  // PATCH tanpa option_images mempertahankan gambar; dengan array kosong menghapus
+  await send(`/api/questions/${r.id}`, { type: "pg", text: "Gambar segitiga (ubah)?", options: ["", "Kotak", "Lingkaran"], correct: 0 }, "PATCH");
+  assert.deepEqual((await w.open`select content from questions where id = ${r.id}`)[0].content.option_images, [A, null, C]);
+  // daftar soal tidak membawa data gambar, tapi ditandai bergambar
+  const list = await (await w.call("/api/questions", { cookie })).text();
+  assert.ok(!list.includes("QUFB"));
+  assert.match(await (await w.call("/app/questions", { cookie })).text(), /has_opt_img":true/);
+  await send(`/api/questions/${r.id}`, { type: "pg", text: "t", options: ["a", "Kotak", "c"], option_images: ["", "", ""], correct: 0 }, "PATCH");
+  assert.equal((await w.open`select content from questions where id = ${r.id}`)[0].content.option_images, undefined);
+});
+
+test("login Google: akun terakhir diingat (tanpa pemilih akun), 'ganti=1' dan keluar memunculkan pemilih lagi", async () => {
+  const w = await boot();
+  const go = async (path: string, cookie = "") => new URL((await w.call(path, { cookie })).headers.get("location")!);
+  const first = await go("/auth/google/start?mode=login");
+  assert.equal(first.searchParams.get("prompt"), "select_account");
+  assert.equal(first.searchParams.get("login_hint"), null);
+  const hint = "cbt_hint=" + encodeURIComponent("guru@sekolah.test");
+  const again = await go("/auth/google/start?mode=login", hint);
+  assert.equal(again.searchParams.get("login_hint"), "guru@sekolah.test");
+  assert.equal(again.searchParams.get("prompt"), null);
+  assert.equal((await go("/auth/google/start?mode=login&ganti=1", hint)).searchParams.get("prompt"), "select_account");
+  assert.equal((await go("/auth/google/start?mode=register", hint)).searchParams.get("login_hint"), null);
+  const out = await w.call("/auth/logout", { method: "POST", cookie: hint });
+  assert.match(out.headers.get("set-cookie") ?? "", /cbt_hint=;[^,]*Max-Age=0/);
+});
+
+test("halaman masuk siswa: pintu guru tersembunyi cukup 3 ketukan logo; /masuk punya pilihan akun Google lain", async () => {
+  const w = await boot();
+  const s = await (await w.call("/s/login")).text();
+  assert.match(s, /if \(n >= 3\) location\.href = '\/masuk'/);
+  const m = await (await w.call("/masuk")).text();
+  assert.match(m, /\/auth\/google\/start\?mode=login&amp;ganti=1/);
+  // sesi staf masih aktif -> /masuk langsung ke /app
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const r = await w.call("/masuk", { cookie: staff });
+  assert.equal(r.status, 302); assert.equal(r.headers.get("location"), "/app");
+});
+
+test("kalimat soal setelah gambar: tersimpan, dipertahankan saat edit, bisa dihapus", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const send = (p: string, body: unknown, method = "POST") => w.call(p, { ...json(body), method, cookie });
+  const base = { type: "pg", text: "Perhatikan grafik berikut!", image: "data:image/png;base64,QUFB", options: ["Garis", "Batang"], correct: 1 };
+  const r = await jsonOf(await send("/api/questions", { ...base, text_after: "Grafik di atas adalah jenis…" }));
+  const get = async () => (await w.open`select content from questions where id = ${r.id}`)[0].content;
+  assert.equal((await get()).text_after, "Grafik di atas adalah jenis…");
+  await send(`/api/questions/${r.id}`, { type: "pg", text: "Perhatikan grafik!", options: ["Garis", "Batang"], correct: 1 }, "PATCH");
+  assert.equal((await get()).text_after, "Grafik di atas adalah jenis…");
+  await send(`/api/questions/${r.id}`, { type: "pg", text: "Perhatikan grafik!", options: ["Garis", "Batang"], correct: 1, text_after: "" }, "PATCH");
+  assert.equal((await get()).text_after, undefined);
+});
+
+test("pratinjau gambar bank soal & alinea menjorok tersimpan", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const send = (p: string, body: unknown) => w.call(p, { ...json(body), method: "POST", cookie });
+  const png = "data:image/png;base64," + Buffer.from("PNGDATA").toString("base64");
+  const r = await jsonOf(await send("/api/questions", { type: "pg", text: "\n    Alinea menjorok.  Dua spasi.  ", image: png,
+    options: ["", "b"], option_images: [png, ""], correct: 0 }));
+  const [row] = await w.open`select content from questions where id = ${r.id}`;
+  assert.equal(row.content.text, "    Alinea menjorok.  Dua spasi.");
+  const img = await w.call(`/api/questions/${r.id}/img`, { cookie });
+  assert.equal(img.status, 200); assert.equal(img.headers.get("content-type"), "image/png");
+  assert.equal(Buffer.from(await img.arrayBuffer()).toString(), "PNGDATA");
+  assert.equal((await w.call(`/api/questions/${r.id}/img?o=0`, { cookie })).status, 200);
+  assert.equal((await w.call(`/api/questions/${r.id}/img?o=1`, { cookie })).status, 404);
+  assert.notEqual((await w.call(`/api/questions/${r.id}/img`)).status, 200); // tanpa login
+  const page = await (await w.call("/app/questions", { cookie })).text();
+  assert.match(page, /"has_image":true/); assert.match(page, /"has_opt_img":true/);
+});
+
+test("reset PIN per siswa: hanya siswa terpilih yang berubah; siswa sekolah lain tidak tersentuh", async () => {
+  const w = await boot();
+  await w.open`insert into students (id,school_id,class_id,name,username,pin_hash) values ('st2',${SID},'cl','Siswa Dua','siswa2',${await hashPin("222222")})`;
+  await w.open`insert into schools (id,code,name,level,operator_name,operator_phone) values ('bbbbbbbb-0000-4000-8000-000000000002','sek-b','Sekolah B','SD','Op','081')`;
+  await w.open`insert into students (id,school_id,name,username,pin_hash) values ('stB','bbbbbbbb-0000-4000-8000-000000000002','Siswa B','siswab',${await hashPin("333333")})`;
+  const cookie = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const before = Object.fromEntries((await w.open`select id, pin_hash from students`).map((r: any) => [r.id, r.pin_hash]));
+  const j = await jsonOf(await w.call("/api/students/reset-pins", { ...json({ ids: ["st", "stB"] }), cookie }));
+  assert.equal(j.count, 1); assert.equal(j.students[0].id, "st"); assert.match(j.students[0].pin, /^\d{6}$/);
+  const after = Object.fromEntries((await w.open`select id, pin_hash from students`).map((r: any) => [r.id, r.pin_hash]));
+  assert.notEqual(after.st, before.st); assert.equal(after.st2, before.st2); assert.equal(after.stB, before.stB);
+  const lg = await w.call("/s/login", json({ username: "siswa1", pin: j.students[0].pin })); assert.equal(lg.status, 200);
+  assert.equal((await w.call("/s/login", json({ username: "siswa2", pin: "222222" }))).status, 200);
+  assert.equal((await w.call("/api/students/reset-pins", { ...json({ ids: [] }), cookie })).status, 400);
+});
+
+test("beban sekolah: 30 siswa login dari 1 IP lolos; tebak PIN per username dibatasi; ping beruntun hanya menulis sekali", async () => {
+  const w = await boot();
+  const pinHash = await hashPin("123456");
+  for (let i = 0; i < 30; i++) await w.open`insert into students (id,school_id,class_id,name,username,pin_hash) values (${"m" + i},${SID},'cl',${"Murid " + i},${"murid" + i},${pinHash})`;
+  const ip = { "CF-Connecting-IP": "203.0.113.7", "Content-Type": "application/json" };
+  let ok = 0, cookie = "";
+  for (let i = 0; i < 30; i++) {
+    const r = await w.call("/s/login", { method: "POST", headers: ip, body: JSON.stringify({ username: "murid" + i, pin: "123456" }) });
+    if (r.status === 200) { ok++; cookie = w.cookieOf(r); }
+  }
+  assert.equal(ok, 30, "semua siswa satu sekolah harus bisa login bersamaan");
+  const codes: number[] = [];
+  for (let i = 0; i < 12; i++) codes.push((await w.call("/s/login", { method: "POST", headers: { ...ip, "CF-Connecting-IP": "198.51.100." + i }, body: JSON.stringify({ username: "siswa1", pin: "000000" }) })).status);
+  assert.ok(codes.slice(10).every((c) => c === 429), "percobaan ke-11 dst untuk 1 username ditolak: " + codes.join(","));
+  // ping: tulisan last_seen_at paling sering ~1x/55 dtk
+  const st = await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" });
+  const sid = st.headers.get("location")!.split("/").pop()!;
+  await w.open`update exam_sessions set last_seen_at = null where id = ${sid}`;
+  const p1 = await jsonOf(await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie }));
+  assert.equal(p1.ok, true); assert.equal(typeof p1.deadline, "string");
+  const t1 = (await w.open`select last_seen_at from exam_sessions where id = ${sid}`)[0].last_seen_at;
+  assert.ok(t1, "ping pertama menulis last_seen_at");
+  await new Promise((r) => setTimeout(r, 20));
+  await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie });
+  assert.equal((await w.open`select last_seen_at from exam_sessions where id = ${sid}`)[0].last_seen_at, t1, "ping kedua dalam 55 dtk tidak menulis");
+});
+
+test("pantau langsung: jumlah terjawab dari answered_count, hanya siswa kelas peserta", async () => {
+  const w = await boot();
+  await w.open`insert into classes (id,school_id,name,grade,year) values ('cl2',${SID},'XI-2',11,'2026')`;
+  await w.open`insert into students (id,school_id,class_id,name,username,pin_hash) values ('luar',${SID},'cl2','Bukan Peserta','luar1','x')`;
+  const lg = await w.call("/s/login", json({ username: "siswa1", pin: "123456" })); const cookie = w.cookieOf(lg);
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  await w.call(`/s/take/${sid}/answers`, { ...json({ answers: [{ question_id: "q1", index: 1 }, { question_id: "q2", text: "x" }] }), cookie });
+  await w.call(`/s/take/${sid}/answers`, { ...json({ answers: [{ question_id: "q1", index: 0 }] }), cookie }); // ubah jawaban: tetap 2
+  await w.call(`/s/take/${sid}/flag`, { ...json({ question_id: "q3", flagged: true }), cookie }); // ragu-ragu tanpa jawaban: tidak dihitung
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const live = await jsonOf(await w.call("/api/exams/E/live", { cookie: staff }));
+  assert.deepEqual(live.rows.map((r: any) => [r.username, r.answered, r.total]), [["siswa1", 2, 3]]);
+});
+
+test("kuota D1 habis: pesan jelas 503, bukan HTTP 500", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const orig = w.env.DB.prepare.bind(w.env.DB);
+  w.env.DB.prepare = (q: string) => { if (/insert into categories/i.test(q)) throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row write limit."); return orig(q); };
+  const r = await w.call("/api/categories", { ...json({ name: "X" }), cookie });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /batas harian/);
+});
+
+test("login guru dengan email + password: dibuat admin, masuk, terkunci setelah 5 salah, ganti sendiri", async () => {
+  const w = await boot();
+  await w.open`insert into users (id,school_id,email,name,role) values ('gr',${SID},'bu.rina@sekolah.test','Bu Rina','teacher')`;
+  const admin = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const login = (email: string, password: string, ip = "203.0.113.1") => w.call("/auth/login-password", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip }, body: JSON.stringify({ email, password }) });
+  // belum punya password -> tidak bisa masuk
+  assert.equal((await login("bu.rina@sekolah.test", "apa saja")).status, 401);
+  const pw = await jsonOf(await w.call("/api/users/gr/password", { method: "POST", cookie: admin }));
+  assert.match(pw.password, /^[a-z]{4}-\d{4}$/);
+  const ok = await login("Bu.Rina@Sekolah.test ", pw.password);
+  assert.equal(ok.status, 200);
+  const guru = w.cookieOf(ok);
+  assert.equal((await jsonOf(await w.call("/auth/me", { cookie: guru }))).role, "teacher");
+  // guru bukan admin: tidak boleh membuatkan password orang lain
+  assert.equal((await w.call("/api/users/adm/password", { method: "POST", cookie: guru })).status, 403);
+  // ganti sendiri: password lama wajib
+  assert.equal((await w.call("/api/me/password", { ...json({ current: "salah", next: "rahasia-baru-1" }), cookie: guru })).status, 400);
+  assert.equal((await w.call("/api/me/password", { ...json({ current: pw.password, next: "rahasia-baru-1" }), cookie: guru })).status, 200);
+  assert.equal((await login("bu.rina@sekolah.test", pw.password)).status, 401);
+  assert.equal((await login("bu.rina@sekolah.test", "rahasia-baru-1")).status, 200);
+  await w.open`delete from rate_counters`; // tahap berikut menguji kunci akun, bukan batas laju per email
+  // 5x salah -> terkunci (dari IP berbeda supaya bukan batas laju yang menolak)
+  for (let i = 0; i < 5; i++) await login("bu.rina@sekolah.test", "salah" + i, "198.51.100." + i);
+  assert.equal((await login("bu.rina@sekolah.test", "rahasia-baru-1", "192.0.2.9")).status, 423);
+  await w.open`delete from rate_counters`;
+  // admin reset -> kunci terbuka
+  const pw2 = await jsonOf(await w.call("/api/users/gr/password", { method: "POST", cookie: admin }));
+  assert.equal((await login("bu.rina@sekolah.test", pw2.password, "192.0.2.10")).status, 200);
+});
+
+test("sertifikat: siswa hanya miliknya & bila nilai boleh dilihat; guru cetak semua peserta", async () => {
+  const w = await boot();
+  await w.open`insert into students (id,school_id,class_id,name,username,pin_hash) values ('st2',${SID},'cl','Siswa Dua','siswa2',${await hashPin("222222")})`;
+  const run = async (u: string, pin: string, ans: number) => {
+    const cookie = w.cookieOf(await w.call("/s/login", json({ username: u, pin })));
+    const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+    await w.call(`/s/take/${sid}/answers`, { ...json({ answers: [{ question_id: "q1", index: ans }] }), cookie });
+    await w.call(`/s/take/${sid}/submit`, { method: "POST", cookie });
+    return { cookie, sid };
+  };
+  const a = await run("siswa1", "123456", 1), b = await run("siswa2", "222222", 0);
+  const done = await (await w.call(`/s/done/${a.sid}`, { cookie: a.cookie })).text();
+  assert.match(done, new RegExp(`/s/cert/${a.sid}`));
+  const cert = await w.call(`/s/cert/${a.sid}`, { cookie: a.cookie });
+  assert.equal(cert.status, 200);
+  const html = await cert.text();
+  assert.match(html, /SERTIFIKAT/); assert.match(html, /Siswa Satu/); assert.match(html, /Ulangan 1/); assert.match(html, /SMA Demo/);
+  // sertifikat siswa lain: tidak boleh
+  const other = await w.call(`/s/cert/${b.sid}`, { cookie: a.cookie });
+  assert.notEqual(other.status, 200); assert.ok(!(await other.text()).includes("Siswa Dua"));
+  // nilai disembunyikan guru -> tidak ada sertifikat
+  await w.open`update exams set show_score = 0 where id = 'E'`;
+  assert.equal((await w.call(`/s/cert/${a.sid}`, { cookie: a.cookie })).status, 302);
+  // guru: semua peserta, satu per halaman
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const all = await (await w.call("/app/exams/E/certs", { cookie: staff })).text();
+  assert.equal((all.match(/<section class="cert">/g) || []).length, 2);
+  assert.match(all, /Siswa Satu/); assert.match(all, /Siswa Dua/);
+});
+
+test("tampilan sertifikat: disimpan per sekolah, dipakai di sertifikat siswa; pengawas ditolak; isian dibersihkan", async () => {
+  const w = await boot();
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const put = (body: unknown, cookie = staff) => w.call("/api/cert-style", { method: "PUT", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify(body) });
+  const r = await jsonOf(await put({ theme: "marun", title: "PIAGAM PENGHARGAAN", city: "Surakarta", s1Role: "Kepala Sekolah", s1Name: "Drs. H. Ahmad, M.Pd.", s1Nip: "19700101", s2Role: "", s2Name: "", predikat: false, x: "<script>", s2Nip: "<b>" }));
+  assert.equal(r.style.theme, "marun"); assert.equal(r.style.predikat, false); assert.equal(r.style.x, undefined);
+  assert.equal((await put({ theme: "tidak-ada" })).status, 200);
+  assert.equal((await jsonOf(await put({ theme: "tidak-ada", title: "PIAGAM PENGHARGAAN", city: "Surakarta", s1Role: "Kepala Sekolah", s1Name: "Drs. H. Ahmad, M.Pd.", s2Role: "", s2Name: "", predikat: false }))).style.theme, "navy");
+  await put({ theme: "marun", title: "PIAGAM PENGHARGAAN", city: "Surakarta", s1Role: "Kepala Sekolah", s1Name: "Drs. H. Ahmad, M.Pd.", s2Role: "", s2Name: "", s2Nip: "<b>", predikat: false });
+  // pengawas tidak boleh
+  await w.open`insert into users (id,school_id,email,role) values ('pw',${SID},'pengawas@demo.id','proctor')`;
+  // sertifikat siswa memakai tampilan sekolah
+  const cookie = w.cookieOf(await w.call("/s/login", json({ username: "siswa1", pin: "123456" })));
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  await w.call(`/s/take/${sid}/submit`, { method: "POST", cookie });
+  const html = await (await w.call(`/s/cert/${sid}`, { cookie })).text();
+  assert.match(html, /PIAGAM PENGHARGAAN/); assert.match(html, /Drs\. H\. Ahmad, M\.Pd\./); assert.match(html, /Surakarta/);
+  assert.match(html, /--p: #7F1D1D/); assert.match(html, /class="pred" hidden/); assert.match(html, /class="sg sg2" hidden/);
+  assert.ok(!html.includes("<b>&lt;") && !/NIP\. <span data-f="s2Nip"><b>/.test(html));
+  assert.ok(!html.includes('id="ed"'), "siswa tidak melihat panel pengaturan");
+  const g = await (await w.call("/app/exams/E/certs", { cookie: staff })).text();
+  assert.match(g, /id="ed"/);
+});
+
+test("hitung ulang nilai setelah kunci diperbaiki: nilai siswa yang sudah mengumpulkan ikut berubah", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/s/login", json({ username: "siswa1", pin: "123456" })));
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  await w.call(`/s/take/${sid}/answers`, { ...json({ answers: [{ question_id: "q1", index: 2 }] }), cookie }); // kunci lama: 1 -> salah
+  await w.call(`/s/take/${sid}/submit`, { method: "POST", cookie });
+  const before = Number((await w.open`select final_score from scores where session_id = ${sid}`)[0].final_score);
+  // guru memperbaiki kunci q1 menjadi pilihan ke-3 (index 2)
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const patch = await w.call("/api/questions/q1", { method: "PATCH", headers: { "Content-Type": "application/json", Cookie: staff }, body: JSON.stringify({ type: "pg", text: "1+1?", options: ["1", "2", "3"], correct: 2 }) });
+  assert.equal(patch.status, 200);
+  const j = await jsonOf(await w.call("/api/exams/E/regrade", { ...json({}), cookie: staff }));
+  assert.deepEqual([j.done, j.changed, j.next], [1, 1, null]);
+  const after = Number((await w.open`select final_score from scores where session_id = ${sid}`)[0].final_score);
+  assert.ok(after > before, `nilai naik setelah kunci diperbaiki: ${before} -> ${after}`);
+  // dijalankan lagi: tidak ada yang berubah
+  assert.equal((await jsonOf(await w.call("/api/exams/E/regrade", { ...json({}), cookie: staff }))).changed, 0);
+});
+
+test("soal diperbaiki saat ujian berjalan: versi naik, ping siswa melihatnya, halaman soal berisi versi baru", async () => {
+  const w = await boot();
+  const cookie = w.cookieOf(await w.call("/s/login", json({ username: "siswa1", pin: "123456" })));
+  const sid = (await w.call("/s/exams/E/start", { method: "POST", cookie, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "token=" })).headers.get("location")!.split("/").pop()!;
+  const page1 = await (await w.call(`/s/take/${sid}`, { cookie })).text();
+  assert.match(page1, /"rev":0/);
+  assert.equal((await jsonOf(await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie }))).rev, 0);
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  await w.call("/api/questions/q1", { method: "PATCH", headers: { "Content-Type": "application/json", Cookie: staff }, body: JSON.stringify({ type: "pg", text: "1+1 berapa? (diperbaiki)", options: ["1", "2", "3"], correct: 1 }) });
+  assert.equal((await jsonOf(await w.call(`/s/take/${sid}/ping`, { method: "POST", cookie }))).rev, 1);
+  const page2 = await (await w.call(`/s/take/${sid}`, { cookie })).text();
+  assert.match(page2, /"rev":1/); assert.match(page2, /\(diperbaiki\)/);
+});
+
+test("B/S tabel: opsi 'semua harus benar' tersimpan & dikembalikan ke editor", async () => {
+  const w = await boot();
+  const staff = w.cookieOf(await w.call("/auth/dev-login", { method: "POST" }));
+  const send = (p: string, body: unknown, method = "POST") => w.call(p, { ...json(body), method, cookie: staff });
+  const r = await jsonOf(await send("/api/questions", { type: "pgk_kategori", text: "Tentukan!", statements: ["a", "b", "c"], values: [true, true, false], all_or_nothing: true, points: 3 }));
+  assert.deepEqual((await w.open`select answer_key from question_keys where question_id = ${r.id}`)[0].answer_key, { values: [0, 0, 1], all_or_nothing: true });
+  const r2 = await jsonOf(await send("/api/questions", { type: "pgk_kategori", text: "Tentukan!", statements: ["a", "b"], values: [true, false], points: 2 }));
+  assert.deepEqual((await w.open`select answer_key from question_keys where question_id = ${r2.id}`)[0].answer_key, { values: [0, 1] });
+});
+
+test("latihan TKA SD terbuka tanpa login, kunci konsisten", async () => {
+  const { PAKET } = await import("../src/latihan-paket.ts");
+  for (const p of PAKET) for (const q of p.qs as any[]) {
+    if (q.stim) assert.ok(p.stims[q.stim], `${p.id}: stim ${q.stim}`);
+    if (q.t === "pg") assert.ok(q.ans >= 0 && q.ans < q.opts.length);
+    if (q.t === "mcma") assert.ok(q.ans.length && q.ans.every((x: number) => x < q.opts.length));
+    if (q.t === "kat") assert.equal(q.ans.length, q.stmts.length);
+    assert.ok(q.why);
+  }
+  const w = await boot();
+  const l = await w.call("/latihan"); assert.equal(l.status, 200);
+  const h = await l.text(); assert.ok(["matematika-1","matematika-3","bahasa-indonesia-2"].every((x) => h.includes("/latihan/" + x)));
+  assert.equal((await w.call("/latihan/matematika-1")).status, 200); assert.equal((await w.call("/latihan/matematika")).status, 302); assert.equal(PAKET.length, 6); for (const p of PAKET) assert.equal(p.qs.length, 30, p.id);
+  assert.equal((await w.call("/latihan/xyz")).status, 302);
+});

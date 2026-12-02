@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import type postgres from "postgres";
 import { connectDb, withTenant, edgeCache } from "./db";
 import { requireStaff, type AuthBindings } from "./auth";
-import { hashPin } from "./hash";
+import { hashPin, verifyPin } from "./hash";
 import { sendEmail, inviteEmail, pinNotifyEmail } from "./email";
 function esc2(s: string): string { return s.replace(/[&<>"']/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[ch]!)); }
 import { audit, actorFromSession } from "./audit";
@@ -18,6 +18,7 @@ import { BRAND_COLORS, schoolYear, kindLabel } from "./ui";
 import { type RawScore, detailRows, rekapSheets, toCsv, toXlsx, fileName } from "./rekap";
 import { createSession, finalizeSession, writeScore } from "./scoring";
 import { currentToken } from "./token";
+import { cleanCertStyle } from "./cert";
 
 export const api = new Hono<{ Bindings: AuthBindings & { APP_ENV: string; RESEND_API_KEY?: string; EMAIL_FROM?: string } }>();
 
@@ -321,6 +322,61 @@ api.get("/api/users", async (c) => {
 // Undang staf baru: tulis baris di users (role boleh admin/teacher/proctor).
 // Google OAuth login kemudian memakai find_staff_by_email(email) untuk
 // menemukan undangan ini dan membuat sesi.
+// Password login guru/admin: dibuat admin (tampil sekali), bisa diganti sendiri oleh pemiliknya.
+// Bentuk "kmtp-4827": mudah dibacakan/diketik, tanpa huruf/angka yang mirip (l/1, o/0).
+function newStaffPassword(): string {
+  const L = "abcdefghjkmnpqrstuvwxyz", D = "23456789", b = crypto.getRandomValues(new Uint8Array(8));
+  return [...b.slice(0, 4)].map((x) => L[x % L.length]).join("") + "-" + [...b.slice(4)].map((x) => D[x % D.length]).join("");
+}
+
+api.post("/api/users/:id/password", async (c) => {
+  const s = getSess(c);
+  if (s.role !== "admin") return c.json({ error: "Hanya admin yang boleh membuat password staf." }, 403);
+  const id = c.req.param("id");
+  const pw = newStaffPassword(), hash = await hashPin(pw);
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const u = await tx`select id, email, name from users where id = ${id}`;
+    if (!u.length) return null;
+    await tx`update users set password_hash = ${hash}, pw_failed = 0, pw_locked_until = null where id = ${id}`;
+    await audit(tx, actorFromSession(s), "user.password_reset", "user", id);
+    return u[0] as { id: string; email: string; name: string | null };
+  });
+  if (!r) return c.json({ error: "Staf tidak ditemukan." }, 404);
+  return c.json({ ok: true, email: r.email, name: r.name, password: pw });
+});
+
+api.post("/api/me/password", async (c) => {
+  const s = getSess(c);
+  const body = await c.req.json().catch(() => null) as null | { current?: string; next?: string };
+  const next = String(body?.next ?? "");
+  if (next.length < 8) return c.json({ error: "Password baru minimal 8 karakter." }, 400);
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const u = await tx`select password_hash from users where id = ${s.uid}`;
+    if (!u.length) return { error: "Akun tidak ditemukan.", status: 404 as const };
+    const old = (u[0] as { password_hash: string | null }).password_hash;
+    // Sudah punya password: wajib isi password lama. Belum (selama ini masuk dengan Google): boleh langsung membuat.
+    if (old && !(await verifyPin(String(body?.current ?? ""), old))) return { error: "Password lama salah.", status: 400 as const };
+    await tx`update users set password_hash = ${await hashPin(next)}, pw_failed = 0, pw_locked_until = null where id = ${s.uid}`;
+    await audit(tx, actorFromSession(s), "user.password_change", "user", s.uid);
+    return { ok: true };
+  });
+  if ("error" in r) return c.json({ error: r.error }, r.status);
+  return c.json(r);
+});
+
+// Tampilan sertifikat sekolah (tema, judul, kota, penanda tangan). Admin & guru boleh mengubah.
+api.put("/api/cert-style", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "Pengawas tidak boleh mengubah tampilan sertifikat." }, 403);
+  const st = cleanCertStyle(await c.req.json().catch(() => null));
+  const sql = connectDb(c.env);
+  await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) =>
+    tx`update schools set cert_style = ${st as unknown as string} where id = ${s.sid}`);
+  return c.json({ ok: true, style: st });
+});
+
 api.post("/api/users", async (c) => {
   const s = getSess(c);
   if (s.role !== "admin") return c.json({ error: "hanya admin yang boleh mengundang staf" }, 403);
@@ -519,13 +575,13 @@ api.get("/api/questions", async (c) => {
   const cat = c.req.query("category");
   const rows = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) =>
     cat
-      ? tx`select q.id, q.type, q.content - 'image' - 'audio' as content, q.points, q.category_id, k.answer_key, k.rubric
+      ? tx`select q.id, q.type, q.content - 'image' - 'audio' - 'option_images' as content, q.points, q.category_id, k.answer_key, k.rubric
            from questions q left join question_keys k on k.question_id = q.id
            where q.category_id = ${cat}
-           order by q.created_at desc limit 500`
-      : tx`select q.id, q.type, q.content - 'image' - 'audio' as content, q.points, q.category_id, k.answer_key, k.rubric
+           order by q.created_at desc limit 5000`
+      : tx`select q.id, q.type, q.content - 'image' - 'audio' - 'option_images' as content, q.points, q.category_id, k.answer_key, k.rubric
            from questions q left join question_keys k on k.question_id = q.id
-           order by q.created_at desc limit 500`,
+           order by q.created_at desc limit 5000`,
   );
   return c.json(rows);
 });
@@ -538,9 +594,26 @@ api.get("/api/questions", async (c) => {
 // Validasi + susun isi soal dari body editor (dipakai tambah & ubah soal).
 type BuiltQuestion = { type: string; content: Record<string, unknown>; answer_key: unknown; rubric: string | null;
   points: number; categoryId: string | null; passageId: string | null; image: string | null; audio: string | null };
+// Gambar per pilihan (PG / PG kompleks): option_images[i] = data URI atau kosong, sejajar dengan options.
+function optionImages(body: Record<string, unknown>, n: number): (string | null)[] | null | { error: string; status: 400 | 413 } {
+  if (!Array.isArray(body.option_images)) return null;
+  const imgs = (body.option_images as unknown[]).slice(0, n).map((x) => (typeof x === "string" && x ? x : null));
+  while (imgs.length < n) imgs.push(null);
+  let total = 0;
+  for (const x of imgs) {
+    if (!x) continue;
+    if (!x.startsWith("data:image/")) return { error: "gambar pilihan harus berupa gambar", status: 400 };
+    if (x.length > 300_000) return { error: "gambar pilihan terlalu besar (maks. sekitar 220 KB per gambar)", status: 413 };
+    total += x.length;
+  }
+  if (total > 1_200_000) return { error: "total gambar pilihan terlalu besar", status: 413 };
+  return imgs.some(Boolean) ? imgs : null;
+}
+
 function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: string; status: 400 | 413 } {
   const type = String(body.type || "pg");
-  const text = String(body.text || "").trim();
+  // Spasi/tab di awal baris (alinea menjorok) dipertahankan; hanya baris kosong di awal & spasi di akhir dibuang.
+  const text = String(body.text || "").replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   const points = typeof body.points === "number" ? body.points : 1;
   const categoryId = body.category_id ? String(body.category_id) : null;
   const passageId = body.passage_id ? String(body.passage_id) : null;
@@ -548,7 +621,7 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
   const image = body.image ? String(body.image) : null;
   // Audio opsional (MP3/OGG/WAV/WebM), data URI, cap 600KB.
   const audio = body.audio ? String(body.audio) : null;
-  if (!text && !image && !audio) return { error: "teks soal kosong", status: 400 };
+  if (!text.trim() && !image && !audio) return { error: "teks soal kosong", status: 400 };
   if (image) {
     if (!image.startsWith("data:image/")) return { error: "image harus data URI gambar", status: 400 };
     if (image.length > 400_000) return { error: "ukuran gambar > 400KB", status: 413 };
@@ -560,12 +633,16 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
 
   let content: Record<string, unknown>; let answer_key: unknown; let rubric: string | null = null;
   if (type === "pg") {
-    const options = Array.isArray(body.options) ? (body.options as string[]) : [];
+    const options = Array.isArray(body.options) ? (body.options as unknown[]).map((x) => String(x ?? "")) : [];
     const correct = Number(body.correct);
     if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
       return { error: "data pilihan ganda tidak valid", status: 400 };
     }
+    const oi = optionImages(body, options.length);
+    if (oi && "error" in oi) return oi;
+    if (options.some((o, i) => !o.trim() && !oi?.[i])) return { error: "setiap pilihan harus berisi teks atau gambar", status: 400 };
     content = { text, options }; answer_key = { index: correct };
+    if (oi) content.option_images = oi;
   } else if (type === "benar_salah") {
     if (typeof body.correct !== "boolean") return { error: "'correct' harus boolean", status: 400 };
     content = { text, options: ["Benar", "Salah"] };
@@ -580,13 +657,17 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
     rubric = body.rubric ? String(body.rubric) : null;
   } else if (type === "pgk_centang") {
     // Multiple-select. options = string[], correct_indexes = int[].
-    const options = Array.isArray(body.options) ? (body.options as string[]) : [];
+    const options = Array.isArray(body.options) ? (body.options as unknown[]).map((x) => String(x ?? "")) : [];
     const correctIdx = Array.isArray(body.correct_indexes)
       ? (body.correct_indexes as number[]).filter((n) => Number.isInteger(n) && n >= 0 && n < options.length) : [];
     if (options.length < 2 || correctIdx.length === 0) {
       return { error: "pgk_centang: butuh ≥2 opsi dan minimal 1 jawaban benar", status: 400 };
     }
+    const oi = optionImages(body, options.length);
+    if (oi && "error" in oi) return oi;
+    if (options.some((o, i) => !o.trim() && !oi?.[i])) return { error: "setiap pilihan harus berisi teks atau gambar", status: 400 };
     content = { text, options };
+    if (oi) content.option_images = oi;
     answer_key = { correct: Array.from(new Set(correctIdx)).sort((a, b) => a - b) };
   } else if (type === "dinamis_hitung") {
     // Soal angka yang berbeda tiap siswa. Server generate nilai a & b di dalam
@@ -623,7 +704,8 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
     // Label kategori bisa diganti: Benar/Salah, Sesuai/Tidak sesuai, Fakta/Opini, Ya/Tidak, dst.
     const cl = Array.isArray(body.cats) ? (body.cats as unknown[]).map((x) => String(x).trim().slice(0, 30)).filter(Boolean) : [];
     content = { text, statements, cats: cl.length === 2 ? cl : ["Benar", "Salah"] };
-    answer_key = { values };
+    // Cara menilai: bawaan = sebagian poin sesuai jumlah pernyataan yang benar; all_or_nothing = semua benar baru dapat poin (gaya TKA).
+    answer_key = body.all_or_nothing === true ? { values, all_or_nothing: true } : { values };
   } else if (type === "menjodohkan") {
     // Matching. left & right: string[]. pairs: array of [leftIdx, rightIdx] canonical.
     const left = Array.isArray(body.left) ? (body.left as string[]).filter(Boolean) : [];
@@ -641,6 +723,9 @@ function buildQuestion(body: Record<string, unknown>): BuiltQuestion | { error: 
   }
   if (image) content.image = image;
   if (audio) content.audio = audio;
+  // Kalimat soal sesudah gambar (opsional): tampil di bawah gambar, di atas pilihan.
+  const textAfter = String(body.text_after ?? "").replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd().slice(0, 5000);
+  if (textAfter) content.text_after = textAfter;
   // Hint opsional (string). Siswa yang pakai hint kehilangan 50% poin soal
   // ini (dihandle di scoring submit).
   if (body.hint && typeof body.hint === "string") content.hint = String(body.hint).slice(0, 500);
@@ -947,6 +1032,30 @@ api.post("/api/students/:id/send-report", async (c) => {
 
 // Reset PIN semua siswa aktif di satu kelas. Admin menerima daftar
 // {username, pin} satu kali untuk dibagikan.
+// PIN baru hanya untuk siswa yang dipilih (mis. 1 siswa yang lupa PIN / kartunya hilang); siswa lain tidak terganggu.
+api.post("/api/students/reset-pins", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "Pengawas tidak boleh mengganti PIN." }, 403);
+  const body = await c.req.json().catch(() => null) as null | { ids?: unknown[] };
+  const ids = [...new Set((body?.ids ?? []).filter((x): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x)))].slice(0, 45);
+  if (!ids.length) return c.json({ error: "Pilih minimal 1 siswa." }, 400);
+  const sql = connectDb(c.env);
+  const result = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const out: Array<{ id: string; username: string; name: string; pin: string }> = [];
+    for (const id of ids) {
+      const row = (await tx`select id, username, name from students where id = ${id}`)[0] as undefined | { id: string; username: string; name: string };
+      if (!row) continue; // bukan siswa sekolah ini / sudah dihapus
+      const buf = new Uint8Array(4); crypto.getRandomValues(buf);
+      const pin = String((((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0) % 1_000_000).padStart(6, "0");
+      await tx`update students set pin_hash = ${await hashPin(pin)}, pin_failed_count = 0, locked_until = null where id = ${row.id}`;
+      out.push({ id: row.id, username: row.username, name: row.name, pin });
+    }
+    await audit(tx, actorFromSession(s), "student.reset_pins", "student", ids.length === 1 ? ids[0] : null, { count: out.length });
+    return out;
+  });
+  return c.json({ ok: true, count: result.length, students: result });
+});
+
 api.post("/api/classes/:id/reset-pins", async (c) => {
   const s = getSess(c);
   if (s.role === "proctor") return c.json({ error: "Pengawas tidak boleh mengganti PIN." }, 403);
@@ -1048,6 +1157,30 @@ api.post("/api/sessions/:sid/manual-score", async (c) => {
   return c.json(out);
 });
 
+// Hitung ulang nilai siswa yang sudah mengumpulkan (mis. kunci jawaban diperbaiki saat/sesudah ujian).
+// Diproses 8 sesi per permintaan (batas query D1 per permintaan); klien memanggil ulang dengan "after" sampai selesai.
+// Nilai uraian yang sudah diberi guru tetap dipakai (tersimpan di jawaban).
+api.post("/api/exams/:id/regrade", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "Pengawas tidak boleh mengubah nilai." }, 403);
+  const examId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({})) as { after?: string };
+  const after = typeof body.after === "string" ? body.after : "";
+  const sql = connectDb(c.env);
+  const out = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const rows = await tx`select es.id, es.student_id, sc.final_score from exam_sessions es left join scores sc on sc.session_id = es.id
+      where es.exam_id = ${examId} and es.status in ('submitted','expired') and es.id > ${after} order by es.id limit 8`;
+    let changed = 0;
+    for (const r of rows as unknown as Array<{ id: string; student_id: string; final_score: string | number | null }>) {
+      const sc = await writeScore(tx, r.id, examId, r.student_id, s.sid);
+      if (r.final_score == null || Math.abs(Number(r.final_score) - sc.score) > 0.001) changed++;
+    }
+    const last = (rows as unknown as Array<{ id: string }>).at(-1)?.id ?? null;
+    return { done: rows.length, changed, next: rows.length === 8 ? last : null };
+  });
+  return c.json(out);
+});
+
 // Publikasikan bank soal: pilih kategori (atau semua), buat shared_banks
 // dengan slug URL-safe. Siapa saja bisa unduh via /public/banks/:slug.
 api.post("/api/shared-banks", async (c) => {
@@ -1101,11 +1234,13 @@ function bodyFromStored(q: { type: string; content: Record<string, unknown>; ans
   const k = q.answer_key ?? {}, ct = q.content;
   const b: Record<string, unknown> = { type: q.type, text: ct.text, points: Number(q.points) || 1 };
   if (typeof ct.image === "string") b.image = ct.image;
+  if (Array.isArray(ct.option_images)) b.option_images = ct.option_images;
+  if (typeof ct.text_after === "string") b.text_after = ct.text_after;
   if (q.type === "pg") { b.options = ct.options; b.correct = k.index; }
   else if (q.type === "benar_salah") b.correct = k.index === 0;
   else if (q.type === "pgk_centang") { b.options = ct.options; b.correct_indexes = k.correct; }
   else if (q.type === "isian") b.accepted = k.accepted;
-  else if (q.type === "pgk_kategori") { b.cats = ct.cats; b.statements = ct.statements; b.values = ((k.values as number[]) ?? []).map((v) => v === 0); }
+  else if (q.type === "pgk_kategori") { b.cats = ct.cats; b.statements = ct.statements; b.values = ((k.values as number[]) ?? []).map((v) => v === 0); if (k.all_or_nothing === true) b.all_or_nothing = true; }
   else if (q.type === "uraian") b.rubric = q.rubric;
   else if (q.type === "menjodohkan") {
     const left = (ct.left as string[]) ?? [], right = (ct.right as string[]) ?? [];
@@ -1379,6 +1514,23 @@ api.post("/api/questions/bulk", async (c) => {
 });
 
 // Satu soal lengkap (dengan gambar/audio & kunci) untuk editor.
+// Gambar soal / gambar pilihan (?o=indeks) sebagai file, untuk pratinjau di bank soal (daftar tidak membawa data gambar).
+api.get("/api/questions/:id/img", async (c) => {
+  const s = getSess(c);
+  const o = c.req.query("o");
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) =>
+    tx`select content from questions where id = ${c.req.param("id")}`);
+  if (r.length === 0) return c.notFound();
+  const ct = (r[0] as { content: { image?: string; option_images?: (string | null)[] } }).content;
+  const uri = o === undefined ? ct.image : ct.option_images?.[Number(o)];
+  const m = typeof uri === "string" ? /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,(.+)$/.exec(uri) : null;
+  if (!m) return c.notFound();
+  const bin = Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0));
+  return new Response(bin, { headers: { "Content-Type": m[1], "Cache-Control": "private, max-age=300",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff" } });
+});
+
 api.get("/api/questions/:id", async (c) => {
   const s = getSess(c);
   if (s.role === "proctor") return c.json({ error: "forbidden" }, 403);
@@ -1408,6 +1560,8 @@ api.patch("/api/questions/:id", async (c) => {
     const merged = { ...body };
     if (merged.image === undefined && prev.content.image) merged.image = prev.content.image;
     if (merged.audio === undefined && prev.content.audio) merged.audio = prev.content.audio;
+    if (merged.option_images === undefined && prev.content.option_images) merged.option_images = prev.content.option_images;
+    if (merged.text_after === undefined && prev.content.text_after) merged.text_after = prev.content.text_after;
     if (merged.image === "") delete merged.image;
     if (merged.audio === "") delete merged.audio;
     if (merged.passage_id === undefined) merged.passage_id = prev.passage_id;
@@ -1416,6 +1570,8 @@ api.patch("/api/questions/:id", async (c) => {
     if ("error" in q) return q;
     await tx`update questions set type = ${q.type}, content = ${q.content as unknown as string}, points = ${q.points},
                category_id = ${q.categoryId}, passage_id = ${q.passageId}, updated_at = now() where id = ${id}`;
+    // Ujian yang memakai soal ini: naikkan versi isi supaya layar siswa yang sedang mengerjakan memperbarui sendiri.
+    await tx`update exams set content_rev = content_rev + 1 where id in (select exam_id from exam_questions where question_id = ${id})`;
     await tx`insert into question_keys (question_id, school_id, answer_key, rubric)
              values (${id}, ${s.sid}, ${q.answer_key as unknown as string}, ${q.rubric})
              on conflict (question_id) do update set answer_key = excluded.answer_key, rubric = excluded.rubric`;
@@ -1583,6 +1739,39 @@ api.get("/api/exams", async (c) => {
   return c.json(rows);
 });
 
+// Ulasan guru/admin: tampil langsung di beranda. Satu ulasan per ujian per guru (kirim ulang = memperbarui).
+api.post("/api/reviews", async (c) => {
+  const s = getSess(c);
+  const b = await c.req.json().catch(() => null) as null | { rating?: number; body?: string; exam_id?: string | null; author?: string };
+  const text = String(b?.body ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  const rating = Math.min(5, Math.max(1, Math.round(Number(b?.rating) || 5)));
+  if (text.length < 5) return c.json({ error: "Tulis ulasan minimal 5 huruf." }, 400);
+  const examId = typeof b?.exam_id === "string" && b.exam_id ? b.exam_id : null;
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const [u, sc, ex, old] = await Promise.all([
+      tx`select name, email from users where id = ${s.uid}`,
+      tx`select name from schools where id = ${s.sid}`,
+      examId ? tx`select title from exams where id = ${examId}` : Promise.resolve([]),
+      examId ? tx`select id from reviews where user_id = ${s.uid} and exam_id = ${examId}` : Promise.resolve([]),
+    ]);
+    const uu = u[0] as { name: string | null; email: string } | undefined;
+    const author = String(b?.author ?? "").trim().slice(0, 60) || uu?.name || (uu?.email ?? "Guru").split("@")[0];
+    const exTitle = (ex[0] as { title: string } | undefined)?.title;
+    const context = [(sc[0] as { name: string } | undefined)?.name, exTitle].filter(Boolean).join(" · ").slice(0, 120);
+    const exId = exTitle ? examId : null;
+    if ((old as unknown[]).length) {
+      const id = (old[0] as { id: string }).id;
+      await tx`update reviews set rating = ${rating}, body = ${text}, author = ${author}, context = ${context}, hidden = 0 where id = ${id}`;
+      return { id, updated: true };
+    }
+    const ins = await tx`insert into reviews (school_id, user_id, exam_id, author, context, rating, body)
+      values (${s.sid}, ${s.uid}, ${exId}, ${author}, ${context}, ${rating}, ${text}) returning id`;
+    return { id: (ins[0] as { id: string }).id, updated: false };
+  });
+  return c.json({ ok: true, ...r });
+});
+
 api.post("/api/exams", async (c) => {
   const s = getSess(c);
   if (s.role === "proctor") return c.json({ error: "forbidden" }, 403);
@@ -1591,7 +1780,7 @@ api.post("/api/exams", async (c) => {
     starts_at?: string | null; ends_at?: string | null;
     shuffle_questions?: boolean; shuffle_options?: boolean;
     anticheat_level?: "log"|"warn"|"lock"; lock_after_violations?: number | null;
-    questions_per_session?: number; use_token?: boolean; show_score?: boolean;
+    questions_per_session?: number; use_token?: boolean; show_score?: boolean; hemat?: boolean;
     scoring_config?: { wrong_penalty?: number; category_weights?: Record<string, number> };
     group_id?: string | null; group_position?: number | null;
   };
@@ -1601,14 +1790,14 @@ api.post("/api/exams", async (c) => {
   const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) =>
     tx`insert into exams (school_id, creator_id, title, kind, duration_minutes,
          starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations,
-         questions_per_session, scoring_config, group_id, group_position, use_token, show_score)
+         questions_per_session, scoring_config, group_id, group_position, use_token, show_score, hemat)
        values (${s.sid}, ${s.uid}, ${body.title}, ${body.kind}, ${body.duration_minutes},
          ${isoTs(body.starts_at)}, ${isoTs(body.ends_at)},
          ${body.shuffle_questions ?? false}, ${body.shuffle_options ?? false},
          ${body.anticheat_level ?? "log"}, ${body.lock_after_violations ?? null},
          ${body.questions_per_session ?? 0},
          ${(body.scoring_config ?? {}) as unknown as string},
-         ${body.group_id ?? null}, ${body.group_position ?? null}, ${body.use_token ?? false}, ${body.show_score ?? true})
+         ${body.group_id ?? null}, ${body.group_position ?? null}, ${body.use_token ?? false}, ${body.show_score ?? true}, ${body.hemat ?? false})
        returning id`,
   );
   return c.json(r[0], 201);
@@ -1636,7 +1825,7 @@ api.patch("/api/exams/:id", async (c) => {
     starts_at?: string | null; ends_at?: string | null;
     shuffle_questions?: boolean; shuffle_options?: boolean;
     anticheat_level?: "log"|"warn"|"lock"; lock_after_violations?: number | null;
-    questions_per_session?: number; use_token?: boolean; show_score?: boolean;
+    questions_per_session?: number; use_token?: boolean; show_score?: boolean; hemat?: boolean;
   };
   if (!body) return c.json({ error: "bad body" }, 400);
   const sql = connectDb(c.env);
@@ -1654,7 +1843,8 @@ api.patch("/api/exams/:id", async (c) => {
           then ${body.lock_after_violations ?? null} else lock_after_violations end,
        questions_per_session = coalesce(${body.questions_per_session ?? null}, questions_per_session),
        use_token = coalesce(${body.use_token ?? null}, use_token),
-       show_score = coalesce(${body.show_score ?? null}, show_score)
+       show_score = coalesce(${body.show_score ?? null}, show_score),
+       hemat = coalesce(${body.hemat ?? null}, hemat)
      where id = ${id} returning id, status`;
     if (u.length && body.status) {
       await audit(tx, actorFromSession(s), `exam.${body.status}`, "exam", id, { title: body.title ?? null });
@@ -1773,15 +1963,14 @@ api.get("/api/exams/:id/live", async (c) => {
     tx`select st.id as student_id, st.name as student_name, st.username, c.name as class_name,
               es.id as session_id, coalesce(es.status, 'none') as status, es.started_at, es.finished_at, es.last_seen_at,
               es.deadline_at, es.violation_count, case when es.status = 'locked' then es.unlock_code end as unlock_code,
-              sc.final_score,
-              cast((select count(*) from answers a where a.session_id = es.id) as integer) as answered,
+              sc.final_score, coalesce(es.answered_count, 0) as answered,
               es.question_order
-       from students st
-       join exam_classes ec on ec.class_id = st.class_id and ec.exam_id = ${id}
+       from exam_classes ec
+       cross join students st
        left join classes c on c.id = st.class_id
        left join exam_sessions es on es.exam_id = ${id} and es.student_id = st.id
        left join scores sc on sc.session_id = es.id
-       where st.active
+       where ec.exam_id = ${id} and st.class_id = ec.class_id and st.active
        order by c.name, st.name`,
   ]));
   const e = ex[0] as { title: string; use_token: boolean; lock_after_violations: number | null } | undefined;

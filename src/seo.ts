@@ -3,10 +3,11 @@
 import { Hono } from "hono";
 import { FITUR_SITEMAP_PATHS } from "./fitur-pages";
 import { SITE_URL } from "./ui";
+import { MAPEL } from "./latihan-paket";
 
 export const seo = new Hono();
 
-const STATIC_PATHS = ["/", "/panduan", "/tentang", "/privasi", "/syarat"];
+const STATIC_PATHS = ["/", "/latihan", ...MAPEL.flatMap((m) => m.pakets.map((p) => `/latihan/${p.id}`)), "/demo", "/panduan", "/tentang", "/privasi", "/syarat"];
 
 seo.get("/robots.txt", () => new Response([
   "User-agent: *",

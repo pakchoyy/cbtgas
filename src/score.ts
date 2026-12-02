@@ -102,7 +102,9 @@ export function scoreItem(it: Item): number {
     case "pgk_kategori": {
       const vals: Json[] = Array.isArray(k.values) ? k.values : [];
       const cats: Json[] = Array.isArray(a.cats) ? a.cats : [];
-      v = vals.length ? (vals.filter((x, i) => cats[i] !== undefined && jsonEq(cats[i], x)).length / vals.length) * pts : 0;
+      const benar = vals.filter((x, i) => cats[i] !== undefined && jsonEq(cats[i], x)).length;
+      // all_or_nothing (gaya TKA): salah satu pernyataan salah = 0 poin. Bawaan: poin sebagian sesuai jumlah yang benar.
+      v = !vals.length ? 0 : k.all_or_nothing === true ? (benar === vals.length ? pts : 0) : (benar / vals.length) * pts;
       break;
     }
     case "uraian":

@@ -114,3 +114,15 @@ test("jumlah desimal tidak berdebu floating point", () => {
   const r = scoreItems(Array.from({ length: 3 }, () => it({ type: "pg", points: 0.1, key: { index: 0 }, ans: { index: 0 } })));
   assert.equal(r.got, 0.3);
 });
+
+test("B/S tabel: poin sebagian (bawaan) atau semua-benar (gaya TKA, all_or_nothing)", () => {
+  const base = { type: "pgk_kategori", points: 3, weight: 1, penalty: 0 } as any;
+  const ans = { cats: [1, 0, 1] };            // siswa: S, B, S
+  const keyPartial = { values: [0, 0, 1] };   // kunci: B, B, S
+  const keyTka = { values: [0, 0, 1], all_or_nothing: true };
+  assert.equal(scoreItem({ ...base, key: keyPartial, ans }), 2);
+  assert.equal(scoreItem({ ...base, key: keyTka, ans }), 0);
+  assert.equal(scoreItem({ ...base, key: keyTka, ans: { cats: [0, 0, 1] } }), 3);
+  assert.equal(scoreItem({ ...base, key: keyPartial, ans: { cats: [0, 0, 1] } }), 3);
+  assert.equal(scoreItem({ ...base, key: keyTka, ans: { cats: [0, 0] } }), 0, "pernyataan terakhir belum dijawab = tidak semua benar");
+});

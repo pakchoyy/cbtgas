@@ -59,6 +59,13 @@ export const WA_DISPLAY = "0856-0041-0357"; // untuk ditampilkan ke pengguna
 
 // Kritik & saran langsung ke WhatsApp pengelola.
 export const FEEDBACK_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya mau kasih kritik/saran: ");
+// Bantuan langsung ke WhatsApp pengelola.
+export const HELP_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya perlu bantuan: ");
+// Grup WhatsApp untuk diskusi, kritik & saran. Kosong = tautan grup belum dipasang (sementara diarahkan ke bantuan).
+export const WA_GROUP = "https://bit.ly/4iYwVDM";
+export const GROUP_OR_HELP = WA_GROUP || HELP_WA;
+export const TIKTOK = "https://www.tiktok.com/@pak.choyy";
+const TIKTOK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M16.6 3c.4 2.2 1.8 3.7 4 3.9v3.2c-1.5.1-2.8-.4-4-1.2v6.3c0 3.4-2.6 5.8-5.8 5.8S5 18.6 5 15.4s2.8-5.9 6.3-5.6v3.3c-1.6-.4-3 .7-3 2.3 0 1.3 1.1 2.4 2.5 2.4 1.5 0 2.6-1 2.6-2.7V3h3.2z"/></svg>`;
 
 // Jenis ujian lama disimpan sebagai kode; yang baru berupa teks bebas.
 const KIND_LABELS: Record<string, string> = { harian: "Ulangan harian", pts_pas: "PTS / PAS", sumatif: "Sumatif", tryout: "Tryout" };
@@ -80,19 +87,49 @@ export const SITE_FOOTER = `
     <nav class="sf-col" aria-label="Produk"><h4>Produk</h4>
       <a href="/fitur/">Fitur</a><a href="/demo">Coba demo</a><a href="/s/login">Masuk siswa</a><a href="/auth/google/start?mode=register">Daftar sekolah</a></nav>
     <nav class="sf-col" aria-label="Bantuan"><h4>Bantuan</h4>
-      <a href="${FEEDBACK_WA}" target="_blank" rel="noopener">Kritik &amp; saran (WhatsApp)</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
+      <a href="${GROUP_OR_HELP}" target="_blank" rel="noopener">Grup WA diskusi &amp; saran</a><a href="${HELP_WA}" target="_blank" rel="noopener">Perlu bantuan? Chat admin</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
   </div>
-  <div class="sf-bot"><span>© CBT Yuk</span><span>Dibuat untuk sekolah Indonesia</span></div>
+  <div class="sf-bot"><span>© CBT Yuk by <a href="${TIKTOK}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${TIKTOK_ICON} pak.choyy</a></span><span>Dibuat untuk sekolah Indonesia</span></div>
 </footer>`;
 
 // Toast (menggantikan alert bawaan) + tombol "Pasang aplikasi". Pesan yang
 // muncul tepat sebelum halaman dimuat ulang dibawa ke halaman berikutnya.
-// Format teks soal (dari Word atau ketikan): **tebal**, *miring*, __garis bawah__, ~~coret~~, ^pangkat^, ~indeks~.
+// Pecahan "3/4" dan pecahan campuran "3 3/4" ditampilkan bersusun (pembilang di atas garis, penyebut di bawah).
+// Bekerja pada teks yang SUDAH di-escape. Tanggal "19/11/2026" dan isi rumus $...$ tidak diubah.
+export function fracHtml(s: string): string {
+  return s.split(/(\$[^$]*\$)/).map((part, i) => i % 2 ? part : part.replace(
+    /(^|[^\d/.,:])(?:(\d{1,6}) +)?(\d{1,6})\/(\d{1,6})(?![\d/])/g,
+    (_m: string, pre: string, whole: string | undefined, n: string, d: string) => pre + (whole ? whole + " " : "") +
+      '<span class="frac" role="math" aria-label="' + (whole ? whole + " " : "") + n + " per " + d + '"><span>' + n + "</span><span>" + d + "</span></span>",
+  )).join("");
+}
+
+export const FRAC_CSS = ".frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.1;font-size:.9em;margin:0 .1em}" +
+  ".frac>span{padding:0 .15em}.frac>span:last-child{border-top:1.5px solid currentColor}";
+
+// Spasi yang diketik guru dipertahankan (browser biasanya meringkas spasi berturut-turut jadi satu):
+// tab = 4 spasi, spasi ke-2 dst. dan spasi di awal baris jadi &nbsp;. Satu spasi biasa tetap, supaya baris bisa terlipat.
+export function keepSpaces(s: string): string {
+  return s.replace(/\t/g, "    ").replace(/ {2,}/g, (m: string) => " " + "&nbsp;".repeat(m.length - 1))
+    .replace(/(^|\n) /g, "$1&nbsp;");
+}
+
+// Soal berbahasa Latin yang memuat daftar kata Arab ("1) رُسُلٌ"): tiap baris bernomor diberi tanda arah kiri-ke-kanan
+// (U+200E, tak terlihat) supaya nomornya tetap di kiri. Soal yang diawali tulisan Arab tidak diubah (tetap kanan-ke-kiri).
+export function ltrLabels(s: string): string {
+  if (!/^[^؀-ۿA-Za-z]*[A-Za-z]/.test(s)) return s;
+  return s.replace(/(^|\n|<br>)(?=[ \t]*(?:&nbsp;)*(?:\d{1,3}|[A-Za-z])[ \t]*[.)][^\n]*[؀-ۿ])/g, "$1‎");
+}
+
+// Format teks soal (dari Word atau ketikan): **tebal**, *miring*, __garis bawah__, ~~coret~~, ^pangkat^, ~indeks~, pecahan, spasi/alinea.
 // Dimuat di <head> supaya siap sebelum script halaman merender soal.
-export const FMT_JS = `<script>
-  window.fmtText = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+export const FMT_JS = `<style>${FRAC_CSS}</style><script>
+  window.fracHtml = ${fracHtml.toString()};
+  window.keepSpaces = ${keepSpaces.toString()};
+  window.ltrLabels = ${ltrLabels.toString()};
+  window.fmtText = (s) => window.ltrLabels(window.keepSpaces(window.fracHtml(String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
     .replace(/\\*\\*([^*]+?)\\*\\*/g, '<b>$1</b>').replace(/__([^_]+?)__/g, '<u>$1</u>').replace(/~~([^~]+?)~~/g, '<s>$1</s>')
-    .replace(/\\*([^*\\s][^*]*?)\\*/g, '<i>$1</i>').replace(/\\^([^\\^\\s]{1,20})\\^/g, '<sup>$1</sup>').replace(/~([^~\\s]{1,20})~/g, '<sub>$1</sub>')
+    .replace(/\\*([^*\\s][^*]*?)\\*/g, '<i>$1</i>').replace(/\\^([^\\^\\s]{1,20})\\^/g, '<sup>$1</sup>').replace(/~([^~\\s]{1,20})~/g, '<sub>$1</sub>'))))
     .replace(/\\n/g, '<br>');
 </script>`;
 
@@ -322,10 +359,12 @@ export const SHARED_CSS = `
   .sf-in { max-width: 1040px; margin: 0 auto; padding: 36px 20px 20px; display:grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 24px; }
   .sf-brand p { font-size:14px; margin: 10px 0 0; max-width: 36ch; }
   .sf-col h4 { color: var(--fg); font-size:14px; margin: 4px 0 8px; }
-  .sf-col a { display:block; color: var(--mut); text-decoration:none; font-size:14px; padding: 5px 0; }
+  .sf-col a { display:flex; align-items:center; min-height: 44px; color: var(--mut); text-decoration:none; font-size:14px; padding: 2px 0; line-height: 1.35; }
+  .sf-col a:focus-visible, .sf-bot a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+  .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; }
   .sf-col a:hover { color: var(--brand); }
   .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; }
-  @media (max-width: 640px) { .sf-in { grid-template-columns: 1fr 1fr; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
+  @media (max-width: 640px) { .sf-in { grid-template-columns: auto 1fr; column-gap: 36px; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
 
   /* Kartu folder (kategori soal, kelas) */
   .folders { display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-bottom: 18px; }

@@ -7,7 +7,11 @@ import { distractorRows, itemRows } from "./analytics";
 import { Hono } from "hono";
 import { connectDb, withTenant } from "./db";
 import { requireStaff, requireOwner, type AuthBindings } from "./auth";
-import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
+import { certPage, cleanCertStyle } from "./cert";
+import { MAPEL, paketById } from "./latihan-paket";
+import { latihanPage } from "./student";
+import { PROMO_JS } from "./promo";
+import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
 
@@ -50,7 +54,9 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
     <a class="ghost" href="/panduan">${icon("M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 7h8M8 11h6")}<span>Petunjuk</span></a>
     <a class="ghost" href="/tentang">${icon("M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z")}<span>Tentang &amp; kontak</span></a>
     <a class="ghost" href="https://wa.me/?text=${encodeURIComponent("Coba CBT Yuk, aplikasi ujian sekolah online yang ringan: soal dari Word/PDF, nilai otomatis, anti-curang, jalan di HP & komputer. Gratis selama uji coba 👉 https://cbt-yuk.web.id")}" target="_blank" rel="noopener">${icon("M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13")}<span>Ajak sekolah lain</span></a>
-    <a class="ghost fb" href="${FEEDBACK_WA}" target="_blank" rel="noopener">${icon("M4 5h16v11H8l-4 4zM8 9h8M8 12h5")}<span>Kritik &amp; saran</span></a>
+    <a class="ghost fb" href="${GROUP_OR_HELP}" target="_blank" rel="noopener">${icon("M4 5h16v11H8l-4 4zM8 9h8M8 12h5")}<span>Grup WA &amp; saran</span></a>
+    <a class="ghost" href="/app/ulasan">${icon("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z")}<span>Tulis ulasan</span></a>
+    <a class="ghost fb" href="${HELP_WA}" target="_blank" rel="noopener">${icon("M12 21a9 9 0 1 0-9-9c0 1.6.4 3.1 1.2 4.4L3 21l4.6-1.2A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5v.01")}<span>Perlu bantuan?</span></a>
     <button type="button" class="ghost" data-install>${icon("M12 3v12M7 10l5 5 5-5M5 21h14")}<span>Pasang aplikasi</span></button>
     <button type="button" class="ghost desk-only" data-theme-toggle>${icon(MOON)}<span>Terang / gelap</span></button>
     <form method="post" action="/auth/logout"><button type="submit" class="ghost out">${icon("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10")}<span>Keluar</span></button></form>
@@ -58,13 +64,46 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 </aside>
 <div class="scrim" id="scrim" hidden></div>`; };
 
+// Judul & deskripsi untuk mesin pencari (halaman publik), dicocokkan dari judul halaman.
+const SEO: Record<string, { t: string; d: string; path: string }> = {
+  "Ujian sekolah online": { path: "/", t: "CBT Yuk: Aplikasi Ujian Online untuk SD, SMP, dan SMA",
+    d: "Ubah naskah Word atau PDF jadi soal ujian, cetak kartu login siswa, awasi ujian dari HP, dan lihat nilai begitu siswa mengumpulkan. Jalan di HP, laptop, dan komputer lab tanpa instal." },
+  "Masuk atau daftar": { path: "/masuk", t: "Masuk Guru dan Siswa, Daftarkan Sekolah · CBT Yuk",
+    d: "Guru masuk dengan akun Google, siswa masuk dengan username dan PIN dari kartu login. Sekolah baru bisa mendaftar dan membuat ujian pertama hari ini." },
+  "Latihan TKA SD": { path: "/latihan", t: "Latihan Soal TKA SD Matematika dan Bahasa Indonesia + Pembahasan",
+    d: "6 paket latihan TKA SD sesuai kisi-kisi, 30 soal dan 75 menit per paket. Ada soal bergambar, PG kompleks, dan Sesuai/Tidak Sesuai. Nilai dan pembahasan tiap soal muncul setelah selesai." },
+  "Coba demo": { path: "/demo", t: "Coba Ujian Online sebagai Siswa · CBT Yuk",
+    d: "Kerjakan ujian contoh dari sisi siswa: pilih jawaban, tandai ragu-ragu, kumpulkan, lalu lihat nilainya. Tanpa membuat akun." },
+  "Panduan": { path: "/panduan", t: "Panduan Memakai CBT Yuk untuk Guru dan Operator",
+    d: "Langkah demi langkah: impor soal dari Word, buat ujian, cetak kartu login, awasi siswa saat ujian, dan unduh nilai ke Excel." },
+  "Tentang": { path: "/tentang", t: "Tentang CBT Yuk",
+    d: "Tentang CBT Yuk, aplikasi ujian sekolah online, dan cara menghubungi pengelolanya." },
+};
+const seoHead = (title: string) => { const m = SEO[title]; if (!m) return `<title>${title} · ${APP_NAME}</title>`;
+  const u = "https://cbt-yuk.web.id" + m.path, e = (x: string) => x.replace(/"/g, "&quot;");
+  return `<title>${m.t}</title>
+<meta name="description" content="${e(m.d)}">
+<link rel="canonical" href="${u}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CBT Yuk"><meta property="og:locale" content="id_ID">
+<meta property="og:title" content="${e(m.t)}"><meta property="og:description" content="${e(m.d)}"><meta property="og:url" content="${u}">
+<meta name="twitter:card" content="summary">${ld(m.path)}`; };
+// Data terstruktur (schema.org) agar Google mengenali jenis halaman.
+const ld = (path: string) => {
+  const j = (o: unknown) => `\n<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
+  if (path === "/") return j({ "@context": "https://schema.org", "@type": "WebApplication", name: "CBT Yuk", url: "https://cbt-yuk.web.id/",
+    applicationCategory: "EducationalApplication", operatingSystem: "Web, Android, iOS, Windows", inLanguage: "id",
+    description: SEO["Ujian sekolah online"].d, audience: { "@type": "EducationalAudience", educationalRole: "teacher" } });
+  if (path === "/latihan") return j({ "@context": "https://schema.org", "@type": "ItemList", name: "Latihan TKA SD", inLanguage: "id",
+    itemListElement: MAPEL.flatMap((m) => m.pakets).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: `https://cbt-yuk.web.id/latihan/${p.id}`, name: p.title.replace(/ · /g, " ") })) });
+  return "";
+};
+
 const base = (title: string, body: string, opts: { nav?: boolean; role?: string; seo?: { description: string; path: string; jsonLd?: object } } = {}) => `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · ${APP_NAME}</title>
-${opts.seo ? seoTags(title, opts.seo) : ""}
+${opts.seo ? `<title>${title} · ${APP_NAME}</title>\n${seoTags(title, opts.seo)}` : seoHead(title)}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
@@ -271,6 +310,7 @@ ${INSTALL_SHEET}
   try { applyI18n(localStorage.getItem('lang') || 'id'); } catch (_) {}
 </script>
 ${UI_JS}
+${PROMO_JS}
 </body>
 </html>`;
 
@@ -288,12 +328,28 @@ const DOC_PARSER_JS = `
         const xml = async (name) => { const f = zip.file(name); return f ? new DOMParser().parseFromString(await f.async('string'), 'application/xml') : null; };
         const all = (el, tag) => [...el.getElementsByTagNameNS(W, tag)];
         const at = (el, a) => el ? el.getAttributeNS(W, a) || el.getAttribute('w:' + a) : null;
+        // Rumus Word (OMML) -> teks: pecahan "a/b" (campuran "3 3/4"), pangkat ^x^, indeks ~x~, akar √(x).
+        const MN = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+        const omml = (n) => {
+          const ln = n.localName, kids = [...n.children];
+          if (ln === 't') return n.textContent;
+          if (/Pr$/.test(ln)) return '';
+          const sub = (name) => { const c = kids.find((k) => k.localName === name); return c ? omml(c).trim() : ''; };
+          if (n.namespaceURI === MN) {
+            if (ln === 'f') { const a = sub('num'), b = sub('den'); return '\\u0001' + (/^\\d+$/.test(a) && /^\\d+$/.test(b) ? a + '/' + b : '(' + a + ')/(' + b + ')'); }
+            if (ln === 'sSup') return sub('e') + '^' + sub('sup') + '^';
+            if (ln === 'sSub') return sub('e') + '~' + sub('sub') + '~';
+            if (ln === 'rad') return '√(' + sub('e') + ')';
+            if (ln === 'd') return '(' + kids.filter((k) => k.localName === 'e').map((k) => omml(k).trim()).join(', ') + ')';
+          }
+          return kids.map(omml).join('');
+        };
         const docX = await xml('word/document.xml'); if (!docX) throw new Error('Bukan file Word (.docx) yang valid.');
         const numX = await xml('word/numbering.xml'), stX = await xml('word/styles.xml');
         const fmt = {};
         if (numX) {
           const abs = {};
-          all(numX, 'abstractNum').forEach((a) => { const m = {}; all(a, 'lvl').forEach((l) => { m[at(l, 'ilvl')] = at(all(l, 'numFmt')[0], 'val'); }); abs[at(a, 'abstractNumId')] = m; });
+          all(numX, 'abstractNum').forEach((a) => { const m = {}; all(a, 'lvl').forEach((l) => { m[at(l, 'ilvl')] = at(all(l, 'numFmt')[0], 'val'); m['t' + at(l, 'ilvl')] = at(all(l, 'lvlText')[0], 'val') || ''; }); abs[at(a, 'abstractNumId')] = m; });
           all(numX, 'num').forEach((n) => { fmt[at(n, 'numId')] = abs[at(all(n, 'abstractNumId')[0], 'val')] || {}; });
         }
         const styleNum = {};
@@ -302,17 +358,31 @@ const DOC_PARSER_JS = `
         for (const p of all(docX, 'p')) {
           // Format huruf ikut terbawa: **tebal**, *miring*, __garis bawah__, ~~coret~~, ^pangkat^, ~indeks~.
           const on = (rp, tag) => { const e = rp && all(rp, tag)[0]; if (!e) return false; const v = at(e, 'val'); return v !== '0' && v !== 'false' && v !== 'none'; };
-          const text = all(p, 'r').map((r) => {
-            const t = all(r, 't').map((x) => x.textContent).join(''); if (!t.trim()) return t;
+          const runText = (r) => {
+            const t = [...r.children].map((x) => x.localName === 't' ? x.textContent : x.localName === 'tab' ? '\\t' : '').join(''); if (!t.trim()) return t;
             const rp = all(r, 'rPr')[0], va = rp && all(rp, 'vertAlign')[0] ? at(all(rp, 'vertAlign')[0], 'val') : '';
+            // Teks berwarna / distabilo (cara umum guru menandai kunci di pilihan) diberi penanda khusus.
+            const col = rp && all(rp, 'color')[0], hl = rp && all(rp, 'highlight')[0], sh = rp && all(rp, 'shd')[0];
+            const cv = col ? (at(col, 'val') || '').toLowerCase() : '', hv = hl ? (at(hl, 'val') || '').toLowerCase() : '', sv = sh ? (at(sh, 'fill') || '').toLowerCase() : '';
+            const marked = (cv && !/^(auto|0{3}|0{6})$/.test(cv) && !(col && /^text1$|^tx1$/i.test(at(col, 'themeColor') || ''))) || (hv && hv !== 'none') || (sv && !/^(auto|f{6}|0{6})$/.test(sv));
             const lead = t.match(/^\\s*/)[0], tail = t.match(/\\s*$/)[0]; let x = t.trim();
             if (va === 'superscript') x = '^' + x + '^'; else if (va === 'subscript') x = '~' + x + '~';
             if (on(rp, 'strike')) x = '~~' + x + '~~';
             if (on(rp, 'u')) x = '__' + x + '__';
             if (on(rp, 'i')) x = '*' + x + '*';
             if (on(rp, 'b')) x = '**' + x + '**';
+            if (marked) x = '\\u0002' + x + '\\u0002';
             return lead + x + tail;
-          }).join('').replace(/(\\*\\*|__|~~)\\1/g, '').replace(/\\*\\*\\s*\\*\\*/g, ' ');
+          };
+          // Teks biasa (w:r) dan rumus Word (m:oMath) dibaca berurutan.
+          const parts = [];
+          const walk = (n) => { for (const c of n.children) {
+            if (c.namespaceURI === W && c.localName === 'r') parts.push(runText(c));
+            else if (c.namespaceURI === MN && c.localName === 'oMath') parts.push(omml(c));
+            else walk(c);
+          } };
+          walk(p);
+          const text = parts.join('').replace(/(\\d)\\u0001/g, '$1 ').replace(/\\u0001/g, '').replace(/(\\*\\*|__|~~)\\1/g, '').replace(/\\*\\*\\s*\\*\\*/g, ' ');
           let numId = null, ilvl = '0';
           const np = all(p, 'numPr')[0];
           if (np) { numId = at(all(np, 'numId')[0], 'val'); ilvl = at(all(np, 'ilvl')[0], 'val') || '0'; }
@@ -322,7 +392,10 @@ const DOC_PARSER_JS = `
             const c = cnt[numId] = cnt[numId] || {}; c[ilvl] = (c[ilvl] || 0) + 1;
             Object.keys(c).forEach((k) => { if (+k > +ilvl) c[k] = 0; });
             const f = (fmt[numId] || {})[ilvl] || (ilvl === '0' ? 'decimal' : 'lowerLetter');
-            pre = /letter/i.test(f) || (ilvl !== '0' && /alpha|abjad/i.test(f)) ? L[(c[ilvl] - 1) % 6] + '. ' : f === 'bullet' || f === 'none' ? '' : c[ilvl] + '. ';
+            // Angka mengikuti bentuk di Word ("1.", "1)", "(1)"), supaya sub-daftar "1)" di dalam soal bisa dibedakan dari nomor soal "1.".
+            const lt = (fmt[numId] || {})['t' + ilvl] || '';
+            const own = lt.match(/^\\(?%\\d[.)]?$/) ? lt.replace(/%\\d/, String(c[ilvl])) : c[ilvl] + '.';
+            pre = /letter/i.test(f) || (ilvl !== '0' && /alpha|abjad/i.test(f)) ? L[(c[ilvl] - 1) % 6] + '. ' : f === 'bullet' || f === 'none' ? '' : own + ' ';
           }
           out.push(pre + text);
         }
@@ -347,8 +420,24 @@ const DOC_PARSER_JS = `
         return out;
       }
       function parseLines(raw) {
-        let lines = raw.join('\\n').replace(/[\\r\\u200b\\ufeff]/g, '').split('\\n').map((l) => l.replace(/\\s+/g, ' ').trim()).filter(Boolean);
-        lastText = lines;
+        let lines = raw.join('\\n').replace(/[\\r\\u200b\\ufeff]/g, '').split('\\n').map((l) => l.replace(/\\s+/g, ' ').trim()).filter((l) => l.replace(/\\u0002/g, ''));
+        lastText = lines.map((l) => l.replace(/\\u0002/g, ''));
+        // Pilihan yang isinya seluruhnya berwarna/distabilo diberi tanda khusus di akhir baris; penanda lain dibuang.
+        lines = lines.map((l) => {
+          const m = l.match(/^((?:\\*\\*|__|\\*|~~|\\u0002)*\\s*\\(?[A-Ea-e]\\s*[.):]\\s*)/);
+          let full = false;
+          if (m && l.includes('\\u0002')) {
+            let inside = false, inC = 0, outC = 0;
+            for (let k = 0; k < l.length; k++) {
+              const ch = l[k];
+              if (ch === '\\u0002') { inside = !inside; continue; }
+              if (k < m[0].length || /[\\s*_~]/.test(ch)) continue;
+              if (inside) inC++; else outC++;
+            }
+            full = inC > 0 && outC === 0;
+          }
+          return l.replace(/\\u0002/g, '') + (full ? '\\u0003' : '');
+        });
         // Penanda format yang membungkus nomor/huruf/kunci ("**1.** …", "**A. Jakarta**", "**Jawaban: B**") digeser ke belakangnya.
         lines = lines.map((l) => {
           const m = l.match(/^((?:\\*\\*|__|\\*|~~)+)(\\s*(?:(?:no\\.?|nomor|soal)?\\s*\\d{1,3}|\\(?[A-Ea-e]|jawaban|kunci(?:\\s+jawaban)?)\\s*[.):\\-=]\\s*)/i);
@@ -373,46 +462,108 @@ const DOC_PARSER_JS = `
           const upper = (l.match(/(^|\\s)\\(?[A-E]\\s*[.)]\\s/g) || []).length >= 2;
           return lower ? l.split(/\\s+(?=\\(?[b-e]\\s*[.)]\\s)/) : upper ? l.split(/\\s+(?=\\(?[A-E]\\s*[.)]\\s)/) : [l];
         });
-        // Kunci jawaban di akhir dokumen: "Kunci Jawaban" lalu "1. B 2. C ...".
-        const keyMap = {};
-        const ki = lines.findIndex((l) => /^kunci(\\s+jawaban)?\\s*:?\\s*$/i.test(l) || /^kunci(\\s+jawaban)?\\s*:?\\s*1\\s*[.)\\-:]/i.test(l));
+        // Bobot per tipe ("Bobot: PG=1pt | Isian=2pt | Uraian=4pt"), di mana pun letaknya.
+        const bobot = {};
+        for (const l of lines) if (/bobot|skor|poin/i.test(l) && /=|:/.test(l))
+          for (const m of l.matchAll(/(pilihan\\s*ganda\\s*kompleks|pgk|pilihan\\s*ganda|pg|isian(?:\\s*singkat)?|uraian|esai|essay)\\s*[=:]\\s*(\\d+(?:[.,]\\d+)?)/gi)) {
+            const k = /kompleks|pgk/i.test(m[1]) ? 'pgk' : /^p/i.test(m[1]) ? 'pg' : /^isian/i.test(m[1]) ? 'isian' : 'uraian';
+            bobot[k] = +m[2].replace(',', '.');
+          }
+        // Kunci jawaban di akhir dokumen: "Kunci Jawaban" lalu "1. B", "2. C", "11. Garuda Pancasila", atau sebaris "1. B 2. C ...".
+        // Bagian sesudahnya yang bukan kunci (kisi-kisi, rubrik umum) tidak ikut dibaca.
+        const keyMap = {}, rubMap = {};
+        // Format huruf (tebal, garis bawah, …) diabaikan saat mengenali judul dan isi kunci.
+        const plain = (l) => l.replace(/\\*\\*|__|~~|[*~^]/g, '').replace(/\\s+/g, ' ').trim();
+        const ki = lines.findIndex((l0) => { const l = plain(l0); return /^kunci(\\s+jawaban)?\\s*:?\\s*$/i.test(l) || /^kunci(\\s+jawaban)?\\s*:?\\s*1\\s*[.)\\-:]/i.test(l); });
         if (ki >= 0) {
-          const tail = lines.splice(ki).join(' ').replace(/^kunci(\\s+jawaban)?\\s*:?/i, ' ');
-          for (const m of tail.matchAll(/(\\d+)\\s*[.)\\-:=]?\\s*([A-Ea-e](?:\\s*,\\s*[A-Ea-e])*|benar|salah)\\b/gi)) keyMap[+m[1]] = m[2];
+          let tail = lines.splice(ki).map(plain);
+          const kk = tail.findIndex((l, i) => i > 0 && /^kisi(-|\\s)?kisi/i.test(l)); if (kk > 0) tail = tail.slice(0, kk);
+          tail[0] = tail[0].replace(/^kunci(\\s+jawaban)?\\s*:?/i, '');
+          let last = null, inRub = false;
+          for (const l of tail) {
+            const many = [...l.matchAll(/(\\d+)\\s*[.)\\-:=]?\\s*([A-Ea-e](?:\\s*,\\s*[A-Ea-e])*|benar|salah)(?=\\s|$|[.,;])/gi)];
+            if (many.length >= 2) { many.forEach((m) => { keyMap[+m[1]] = m[2]; }); inRub = false; continue; }
+            const m = l.match(/^(\\d{1,3})\\s*[.):\\-=]\\s*(.+)$/);
+            if (m) { last = +m[1]; keyMap[last] = m[2].trim(); inRub = false; continue; }
+            if (/^rubrik\\b/i.test(l)) { inRub = last !== null; continue; }
+            if (inRub) (rubMap[last] = rubMap[last] || []).push(l.replace(/^[-•*]\\s*/, ''));
+          }
         }
+        // Judul bagian ("I. Pilihan Ganda", "II. Isian Singkat", "III. Uraian") menentukan tipe soal tanpa pilihan,
+        // dan mengakhiri soal sebelumnya (petunjuk di bawah judul tidak ikut menempel ke pilihan terakhir).
+        const secOf = (l0) => {
+          const l = plain(l0);
+          const m = l.match(/^[IVX]{1,4}\\s*[.)]\\s*(.+)$/) || l.match(/^bagian\\s+[\\wIVX]+\\s*[.:\\-]?\\s*(.+)$/i); if (!m) return null; const t = m[1].toLowerCase();
+          return /kompleks/.test(t) ? 'pgk' : /pilihan\\s*ganda/.test(t) ? 'pg' : /isian|melengkapi|titik-titik/.test(t) ? 'isian'
+            : /uraian|esai|essay/.test(t) ? 'uraian' : /benar|salah/.test(t) ? 'bs' : /jodoh/.test(t) ? 'jodoh' : 'lain';
+        };
+        let sec = null;
         const qs = []; let cur = null;
-        for (const l of lines) {
+        for (let l of lines) {
           let m;
-          if ((m = l.match(/^(?:no\\.?|nomor|soal)?\\s*(\\d{1,3})\\s*[.):\\-](?:\\s+(.*)|$)/i))) {
-            m[2] = m[2] || '';
-            cur = { no: +m[1], text: m[2], opts: [], ans: '' }; qs.push(cur); continue;
+          const mk3 = l.endsWith('\\u0003'); l = l.replace(/\\u0003/g, '');
+          const sc = secOf(l); if (sc) { sec = sc; cur = null; continue; }
+          // Tempat jawaban siswa ("Jawab : ______", "........") bukan kunci dan bukan bagian soal.
+          if (/^(?:jawab(?:an)?\\s*:?)?[\\s_.…\\-]*$/i.test(l)) continue;
+          if ((m = l.match(/^(?:no\\.?|nomor|soal)?\\s*(\\(?)(\\d{1,3})\\s*([.):\\-])(?:\\s+(.*)|$)/i))) {
+            const no = +m[2], d = m[1] + m[3];
+            // Soal baru bila belum ada soal, atau pemisahnya sama dengan nomor soal sebelumnya dan nomornya melanjutkan.
+            // "1) Saima …" di dalam soal 40 ("40.") adalah daftar di dalam soal, bukan soal baru.
+            if (!cur || (d === cur.d && no > cur.no && no - cur.no <= 5)) {
+              cur = { no, d, text: m[4] || '', opts: [], ans: '', sec }; qs.push(cur); continue;
+            }
+            if (!cur.opts.length) { cur.text = (cur.text ? cur.text + '\\n' : '') + l; cur.list = true; continue; }
           }
           if (!cur) continue;
-          if ((m = l.match(/^\\(?([A-Ea-e])\\s*[.):]\\s+(.+)$/))) { cur.opts.push(m[2]); continue; }
+          if ((m = l.match(/^\\(?([A-Ea-e])\\s*[.):]\\s+(.+)$/))) {
+            // Pilihan berwarna/distabilo (2) atau seluruhnya tebal ("**Jakarta**", 1) dicatat sebagai calon kunci.
+            const t = m[2].trim(), bold = /^\\*\\*[^*]+\\*\\*$/.test(t);
+            cur.opts.push(bold ? t.slice(2, -2) : t); (cur.mk = cur.mk || []).push(mk3 ? 2 : bold ? 1 : 0); continue; }
           // Benar/Salah tabel: "Pernyataan ... (B)" atau "(Salah)".
-          if ((m = l.match(/^[-•*]?\\s*(.+?)\\s*\\((B|S|Benar|Salah)\\)\\s*$/i))) { (cur.stmts = cur.stmts || []).push([m[1], /^b/i.test(m[2])]); continue; }
+          // Juga "(Sesuai)/(Tidak Sesuai)/(TS)", "(Fakta)/(Opini)", "(Ya)/(Tidak)": label tabel ikut terbawa.
+          if ((m = l.match(/^[-•*]?\\s*(.+?)\\s*\\((B|S|Benar|Salah|Sesuai|Tidak\\s*Sesuai|TS|Fakta|Opini|Ya|Tidak)\\)\\s*$/i))) {
+            const v = m[2].toLowerCase().replace(/\\s+/g, ' ');
+            const kind = /sesuai|^ts$/.test(v) ? ['Sesuai', 'Tidak sesuai'] : /fakta|opini/.test(v) ? ['Fakta', 'Opini'] : /^(ya|tidak)$/.test(v) ? ['Ya', 'Tidak'] : null;
+            if (kind) cur.cats = kind;
+            (cur.stmts = cur.stmts || []).push([m[1], v]); continue; }
           // Menjodohkan: "Kiri -> Kanan" (juga =>, →).
           if ((m = l.match(/^[-•*]?\\s*(.+?)\\s+(?:->|=>|→)\\s+(.+)$/))) { (cur.pairs = cur.pairs || []).push([m[1], m[2]]); continue; }
           if ((m = l.match(/^(?:poin|skor|bobot|nilai)\\s*[:=]\\s*(\\d+(?:[.,]\\d+)?)\\s*$/i))) { cur.pts = +m[1].replace(',', '.'); continue; }
-          if ((m = l.match(/^(jawaban|kunci|jawab|jwb|ans)\\s*[:=]\\s*(.+)$/i))) { cur.ans = m[2].trim(); continue; }
-          if (cur.opts.length) cur.opts[cur.opts.length - 1] += ' ' + l; else cur.text = (cur.text + ' ' + l).trim();
+          if ((m = l.match(/^(jawaban|kunci|jawab|jwb|ans)\\s*[:=]\\s*(.+)$/i))) { const a = m[2].replace(/[_.…]{3,}/g, '').trim(); if (a) cur.ans = a; continue; }
+          // Sesudah daftar atau kalimat yang selesai, paragraf baru dimulai di baris baru.
+          if (cur.opts.length) cur.opts[cur.opts.length - 1] += ' ' + l;
+          else { const nl = cur.list || /[.!?:…]$/.test(cur.text); cur.text = cur.text ? cur.text + (nl ? '\\n' : ' ') + l : l; cur.list = false; }
         }
         return qs.map((c, j) => {
-          const ans = (c.ans || keyMap[c.no] || keyMap[j + 1] || '').replace(/[*_~^]/g, '').trim();
-          const q = { row: j + 1, text: c.text.trim(), points: c.pts > 0 ? c.pts : 1 };
-          if (c.stmts && c.stmts.length >= 2) { q.type = 'pgk_kategori'; q.statements = c.stmts.map((x) => x[0]); q.values = c.stmts.map((x) => x[1]); return [q, '']; }
+          let ans = (c.ans || keyMap[c.no] || keyMap[j + 1] || '').replace(/[*_~^]/g, '').trim();
+          // Tanpa baris "Jawaban:": pakai pilihan yang diberi warna/stabilo, atau yang dicetak tebal sendiri.
+          if (!ans && c.mk && c.opts.length >= 2) {
+            for (const lv of [2, 1]) { const hit = c.mk.map((v, k) => v === lv ? L[k] : '').filter(Boolean);
+              if (hit.length && hit.length < c.opts.length) { ans = hit.join(', '); break; } }
+          }
+          // Poin: "Poin: 5" di soal > bobot per tipe di dokumen > 1.
+          const pt = (k) => c.pts > 0 ? c.pts : bobot[k] > 0 ? bobot[k] : 1;
+          const q = { row: j + 1, text: c.text.trim(), points: pt('pg') };
+          if (c.stmts && c.stmts.length >= 2) { q.type = 'pgk_kategori'; q.statements = c.stmts.map((x) => x[0]); q.values = c.stmts.map((x) => (c.cats && c.cats[0] === 'Sesuai' ? /^(s|sesuai)$/ : /^(b|benar|sesuai|fakta|ya)$/).test(x[1])); if (c.cats) q.cats = c.cats; return [q, '']; }
           if (c.pairs && c.pairs.length >= 2) { q.type = 'menjodohkan'; q.left = c.pairs.map((x) => x[0]); q.right = c.pairs.map((x) => x[1]); return [q, '']; }
           if (c.opts.length >= 2) {
             const letters = ans.toUpperCase().split(/[\\s,;]+/).filter((x) => /^[A-E]$/.test(x)).map((x) => L.indexOf(x));
             q.options = c.opts;
             if (!letters.length) { q.type = 'pg'; return [q, 'Kunci jawaban belum ada']; }
             if (letters.some((x) => x >= c.opts.length)) { q.type = 'pg'; return [q, 'Kunci di luar pilihan']; }
-            if (letters.length > 1) { q.type = 'pgk_centang'; q.correct_indexes = letters; } else { q.type = 'pg'; q.correct = letters[0]; }
+            if (letters.length > 1) { q.type = 'pgk_centang'; q.correct_indexes = letters; q.points = pt('pgk'); } else { q.type = 'pg'; q.correct = letters[0]; }
             return [q, ''];
           }
           if (/^(benar|salah)$/i.test(ans)) { q.type = 'benar_salah'; q.correct = /^benar$/i.test(ans); return [q, '']; }
-          if (ans) { q.type = 'isian'; q.accepted = ans.split('|').map((x) => x.trim()).filter(Boolean); return [q, '']; }
-          q.type = 'uraian'; return [q, ''];
+          // Soal di bagian Uraian: kunci dari dokumen jadi pedoman penilaian (beserta rubriknya), bukan jawaban isian.
+          if (c.sec === 'uraian') {
+            q.type = 'uraian'; q.points = pt('uraian');
+            const rb = [ans, ...(rubMap[c.no] || [])].filter(Boolean).join('\\n'); if (rb) q.rubric = rb;
+            return [q, ''];
+          }
+          if (ans) { q.type = 'isian'; q.points = pt('isian'); q.accepted = ans.split(/\\s*\\|\\s*|\\s+\\/\\s+|\\s+atau\\s+/i).map((x) => x.trim()).filter(Boolean); return [q, '']; }
+          if (c.sec === 'isian') { q.type = 'isian'; q.points = pt('isian'); return [q, 'Kunci jawaban belum ada']; }
+          q.type = 'uraian'; q.points = pt('uraian'); return [q, ''];
         });
       }
 `;
@@ -424,9 +575,28 @@ const googleBtn = (mode: "login" | "register", label: string) => `
   ${label}
 </a>`.replace('class="btn primary"', 'class="btn"');
 
+// Ulasan guru di beranda: dibaca dari tabel reviews (yang tidak disembunyikan pengelola), terbaru dulu.
+type Ulasan = { author: string; context: string; rating: number; body: string };
+const ulasanSection = (list: Ulasan[]) => {
+  if (!list.length) return "";
+  const stars = (n: number) => `<span class="rv-st" aria-label="${n} dari 5 bintang">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+  const card = (u: Ulasan, hide = false) => `<figure class="rv"${hide ? ' aria-hidden="true"' : ""}>${stars(u.rating)}<blockquote>${esc(u.body)}</blockquote><figcaption><b>${esc(u.author)}</b><span>${esc(u.context)}</span></figcaption></figure>`;
+  // Kartu digandakan agar putaran mulus; bila sedikit, diulang sampai cukup panjang.
+  let row = list; while (row.length < 6) row = row.concat(list);
+  return `<section class="rvs" aria-labelledby="rvH">
+    <div class="rvs-h"><h2 id="rvH">Kata guru yang sudah memakai</h2><a class="btn" href="/app/ulasan">✎ Tulis ulasan</a></div>
+    <div class="rv-vp"><div class="rv-track">${row.map((u) => card(u)).join("")}${row.map((u) => card(u, true)).join("")}</div></div>
+  </section>`;
+};
+
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
+  let reviews: Ulasan[] = [];
+  try {
+    reviews = await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
+      tx`select author, context, rating, body from reviews where hidden = 0 order by created_at desc limit 12`) as unknown as Ulasan[];
+  } catch (_) { reviews = []; }
   return c.html(base("Aplikasi CBT Sekolah untuk SD, SMP, SMA", `
     <style>
       body.public { background:
@@ -445,6 +615,23 @@ pages.get("/", async (c) => {
       .cta .btn.ghost { background: transparent; border-color: transparent; box-shadow:none; color: var(--fg); font-weight: 600; }
       .cta .btn.ghost b { color: var(--brand); }
       .stu { margin-top: 18px; font-size: 14px; color: var(--mut); }
+      /* Ulasan: berjalan pelan dari kanan ke kiri, berhenti saat disentuh/diarahkan. */
+      .rvs { margin: 8px 0 44px; }
+      .rvs-h { display:flex; align-items:center; justify-content:space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+      .rvs-h h2 { margin: 0; font-size: clamp(20px, 3vw, 26px); letter-spacing: -.02em; }
+      .rvs-h .btn { min-height: 44px; }
+      .rv-vp { overflow: hidden; margin: 0 -16px; padding: 4px 0 8px;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+      .rv-track { display:flex; gap: 14px; width: max-content; padding: 0 16px; animation: rv-run 48s linear infinite; }
+      .rv-vp:hover .rv-track, .rv-vp:focus-within .rv-track, .rv-vp:active .rv-track { animation-play-state: paused; }
+      @keyframes rv-run { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 7px)); } }
+      .rv { margin: 0; width: 300px; flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px;
+        box-shadow: 0 10px 30px -18px rgba(15,23,42,.25); display:flex; flex-direction:column; justify-content:space-between; gap: 14px; }
+      .rv-st { color: #F59E0B; font-size: 15px; letter-spacing: 2px; } .rv-st i { font-style: normal; color: var(--line); }
+      .rv blockquote { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--fg); }
+      .rv blockquote::before { content: "\\201C"; display:block; font-size: 34px; line-height: .6; color: var(--brand); margin-bottom: 6px; font-weight: 800; }
+      .rv figcaption { display:flex; flex-direction:column; gap: 2px; font-size: 14px; } .rv figcaption span { color: var(--mut); font-size: 13px; }
+      @media (prefers-reduced-motion: reduce) { .rv-track { animation: none; } .rv-vp { overflow-x: auto; } .rv-track .rv[aria-hidden] { display: none; } }
       /* Ilustrasi layar ujian */
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
@@ -470,7 +657,7 @@ pages.get("/", async (c) => {
       @media (max-width: 860px) { .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 16px; } .feats { grid-template-columns: 1fr 1fr; } .mock .chip.c1 { left: 8px; } .mock .chip.c2 { right: 8px; } }
       @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
     </style>
-    <div class="top"><a class="brand" href="/">${LOGO}</a>
+    <div class="top"><a class="brand" href="/" id="secret">${LOGO}</a>
       <a class="small" href="/fitur/">Fitur</a>
       <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></div>
     <section class="hero">
@@ -479,6 +666,7 @@ pages.get("/", async (c) => {
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
           <a class="btn primary" href="/demo">Coba demo</a>
+          <a class="btn lt-cta" href="/latihan" style="background:linear-gradient(135deg,#F59E0B,#EA580C 45%,#DB2777);color:#fff;border:0;font-weight:800;box-shadow:0 8px 20px -8px #EA580C">✎ Latihan TKA SD</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
@@ -487,13 +675,22 @@ pages.get("/", async (c) => {
         <div class="win">
           <div class="bar"><span>Tryout Matematika</span><span class="time">58:12</span></div>
           <div class="nums"><i class="a">1</i><i class="a">2</i><i class="a">3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i></div>
-          <p class="qt">4. Hasil dari 3/4 + 1/2 adalah …</p>
-          <div class="op on"><i>A</i>1 1/4</div><div class="op"><i>B</i>1 1/2</div><div class="op"><i>C</i>5/6</div><div class="op"><i>D</i>4/6</div>
+          <p class="qt">4. Hasil dari ${fracHtml("3/4 + 1/2")} adalah …</p>
+          <div class="op on"><i>A</i>${fracHtml("1 1/4")}</div><div class="op"><i>B</i>${fracHtml("1 1/2")}</div><div class="op"><i>C</i>${fracHtml("5/6")}</div><div class="op"><i>D</i>${fracHtml("4/6")}</div>
         </div>
         <div class="chip c1"><span class="dotg"></span>28 siswa sedang mengerjakan</div>
         <div class="chip c2">Nilai rata-rata 84,5</div>
       </div>
     </section>
+    <script>
+      // Pintu masuk guru/admin cepat: ketuk logo 3 kali dalam 3 detik (sekali ketuk tetap ke beranda).
+      (function () { let n = 0, t = 0, go; document.getElementById('secret').addEventListener('click', (e) => {
+        e.preventDefault(); clearTimeout(go);
+        const now = Date.now(); n = now - t < 3000 ? n + 1 : 1; if (n === 1) t = now;
+        if (n >= 3) { location.href = '/masuk'; return; }
+        go = setTimeout(() => { if (n === 1) location.href = '/'; n = 0; }, 700); }); })();
+    </script>
+    ${ulasanSection(reviews)}
     <section class="feats">
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><h3>Nilai otomatis</h3><p>Pilihan ganda, isian, menjodohkan langsung dinilai. Uraian tinggal dikoreksi.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><h3>Anti-curang</h3><p>Deteksi pindah tab, kunci otomatis, soal dan pilihan diacak.</p></div>
@@ -503,7 +700,7 @@ pages.get("/", async (c) => {
   `, {
     nav: false,
     seo: {
-      description: "CBT Yuk: buat soal, jadwalkan ujian, awasi siswa langsung, dan nilai keluar otomatis. Jalan di HP dan komputer lab tanpa instal.",
+      description: SEO["Ujian sekolah online"].d,
       path: "/",
       jsonLd: SOFTWARE_JSON_LD,
     },
@@ -644,7 +841,7 @@ const FAQ: Array<[string, string]> = [
   ["Soal hasil upload masuk kategori mana?", "Ke kategori yang Anda pilih di kolom \"Simpan ke kategori\" sebelum menyimpan (otomatis terisi kategori yang sedang dibuka). Soal yang terlanjur salah tempat bisa dicentang lalu dipindahkan."],
   ["Bagaimana bila internet sekolah putus?", "Siswa yang sudah membuka ujian tetap bisa mengerjakan; jawaban tersimpan di HP dan terkirim otomatis saat tersambung."],
   ["Siswa pakai HP sendiri, aman?", "Aman. Data siswa hanya terlihat oleh sekolahnya. Siswa masuk dengan username dan PIN, tanpa email."],
-  ["Bagaimana guru masuk dari halaman siswa?", "Ketuk logo CBT Yuk 5 kali di halaman masuk siswa, atau buka cbt-yuk.web.id/masuk."],
+  ["Bagaimana guru masuk dari halaman siswa?", "Ketuk logo CBT Yuk 3 kali di halaman masuk siswa, atau buka cbt-yuk.web.id/masuk."],
 ];
 const NEWS: Array<[string, string]> = [
   ["17 Nov 2026", "Mode internet putus: ujian tetap jalan saat sinyal hilang."],
@@ -716,8 +913,8 @@ pages.get("/register", (c) => {
   // Butuh cookie pending_registration (diset oleh /auth/google/callback mode=register).
   const hasPending = (c.req.header("Cookie") ?? "").includes("pending_registration=");
   const notice = hasPending ? "" : `
-    <p class="err">Belum ada sesi pendaftaran. Mulai dari tombol
-    <b>Daftarkan sekolah baru</b> di halaman utama.</p>`;
+    <p class="err">Masuk dengan Google dulu untuk mendaftarkan sekolah.</p>
+    <p><a class="btn primary" href="/auth/google/start?mode=register">Masuk dengan Google &amp; daftar</a></p>`;
   return c.html(base("Daftar sekolah", `
     <div style="padding:20px 0"><a class="brand" href="/">${LOGO}</a></div>
     <div class="card" style="max-width:540px;margin:16px auto 0;padding:28px">
@@ -757,11 +954,19 @@ pages.get("/register", (c) => {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(d), credentials: 'same-origin',
         });
-        if (r.ok) { location.href = '/app'; return; }
+        if (r.ok) { try { sessionStorage.removeItem('reg_form'); } catch (_) {} location.href = '/app'; return; }
         const j = await r.json().catch(() => ({ error: 'gagal' }));
-        err.textContent = j.error || ('HTTP ' + r.status);
+        // Sesi Google untuk pendaftaran habis: simpan isian, masuk Google lagi, lalu formulir terisi kembali.
+        if (/pending/.test(j.error || '')) {
+          try { sessionStorage.setItem('reg_form', JSON.stringify(d)); } catch (_) {}
+          err.textContent = 'Sesi masuk Google sudah habis. Menyambungkan ulang, isian Anda tetap tersimpan…';
+          err.hidden = false; setTimeout(() => { location.href = '/auth/google/start?mode=register'; }, 1500); return;
+        }
+        err.textContent = j.error || ('Gagal mendaftar (kode ' + r.status + '). Coba lagi.');
         err.hidden = false;
       });
+      // Isian yang tersimpan sebelum masuk ulang Google dipulihkan.
+      try { const sv = JSON.parse(sessionStorage.getItem('reg_form') || 'null'); if (sv && f) for (const [k, v] of Object.entries(sv)) { const el = f.elements[k]; if (el) el.value = v; } } catch (_) {}
     </script>
   `, { nav: false }));
 });
@@ -914,9 +1119,9 @@ pages.get("/app/students", async (c) => {
     tx`select id, name, grade, year from classes order by year desc, grade nulls last, name`,
     tx`select s.id, s.name, s.username, s.gender, s.nisn, s.class_id, s.guardian_email
        from students s order by s.name limit 2000`,
-    tx`select name, logo_key is not null as has_logo from schools where id = ${sess.sid}`,
+    tx`select name, color, logo_key is not null as has_logo from schools where id = ${sess.sid}`,
   ]));
-  const SCH = (schoolRow as unknown as Array<{ name: string; has_logo: boolean }>)[0] ?? { name: "", has_logo: false };
+  const SCH = (schoolRow as unknown as Array<{ name: string; color: string | null; has_logo: boolean }>)[0] ?? { name: "", color: null, has_logo: false };
   type Cls = { id: string; name: string; grade: number | null; year: string };
   type Stu = { id: string; name: string; username: string; gender: "L" | "P" | null; nisn: string | null; class_id: string | null; guardian_email: string | null };
   const cl = classes as unknown as Cls[], st = students as unknown as Stu[];
@@ -1011,14 +1216,29 @@ pages.get("/app/students", async (c) => {
         <label>PIN baru <span class="muted">(kosongkan jika tidak diganti)</span></label><input name="pin" inputmode="numeric" pattern="\\d{4,8}">
         <p class="err" id="erredit" hidden></p>
       </div>
-      <div class="sheet-foot"><button type="button" id="sendReport">Kirim rapor</button><span class="spacer"></span><button class="primary" type="submit">Simpan</button></div>
+      <div class="sheet-foot"><button type="button" id="sendReport">Kirim rapor</button><button type="button" id="onePin" title="Buat PIN baru untuk siswa ini saja, lalu cetak kartunya">Reset PIN &amp; kartu</button><span class="spacer"></span><button class="primary" type="submit">Simpan</button></div>
     </form></dialog>
+
+    <dialog id="dPick" class="sheet" aria-labelledby="dPickT">
+      <div class="sheet-head"><h2 id="dPickT">Cetak kartu login</h2><button type="button" class="x" data-close aria-label="Tutup">✕</button></div>
+      <div class="sheet-body">
+        <p class="muted" style="margin-top:0">Pilih siswa yang dicetak kartunya. <b>PIN siswa terpilih diganti baru</b>; siswa lain tetap memakai PIN lamanya.</p>
+        <div class="row" style="margin:6px 0"><button type="button" id="pkAll">Pilih semua</button><button type="button" id="pkNone">Kosongkan</button><span class="muted" id="pkN" style="margin-left:auto"></span></div>
+        <div id="pkList" class="pklist"></div>
+      </div>
+      <div class="sheet-foot"><button type="button" data-close>Batal</button><span class="spacer"></span><button type="button" class="primary" id="pkGo" disabled>Ganti PIN &amp; cetak</button></div>
+    </dialog>
 
     <dialog id="dCred" class="sheet" aria-labelledby="dCredT">
       <div class="sheet-head"><h2 id="dCredT">Akun login siswa</h2><button type="button" class="x" data-close aria-label="Tutup">✕</button></div>
       <div class="sheet-body">
         <p class="err" id="credWarn" style="margin-top:4px">Simpan sekarang. PIN hanya tampil sekali ini.</p>
         <div id="credList"></div>
+        <fieldset class="kopt"><legend>Tampilan kartu cetak</legend>
+          <div class="kcol" role="radiogroup" aria-label="Warna kartu">${Object.entries(BRAND_COLORS).map(([k, v]) => `<label title="${v.label}"><input type="radio" name="kcol" value="${k}"><span style="background:${v.hex}"></span><small>${v.label}</small></label>`).join("")}</div>
+          <label class="kchk"><input type="checkbox" id="kQr" checked> QR untuk masuk <small>(pindai, username langsung terisi)</small></label>
+          <label class="kchk"><input type="checkbox" id="kFoto"> Kotak foto 3×4</label>
+        </fieldset>
       </div>
       <div class="sheet-foot"><button type="button" data-close>Tutup</button><span class="spacer"></span><button type="button" id="credDl"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Excel</button><button type="button" class="primary" id="credPrint"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></svg>Cetak kartu</button></div>
     </dialog>
@@ -1026,6 +1246,20 @@ pages.get("/app/students", async (c) => {
 
     <style>
       .tip { background: var(--soft); border-color: transparent; box-shadow: none; font-size: 14.5px; }
+      .pklist { display:grid; gap: 2px; max-height: 55vh; overflow:auto; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+      .pk { display:flex; align-items:center; gap: 10px; margin:0; padding: 10px 10px; border-radius: 8px; cursor:pointer; font-weight: 500; min-height: 44px; }
+      .pk:hover { background: var(--soft); } .pk span { flex:1; } .pk small { color: var(--mut); font-family: ui-monospace, monospace; }
+      .pk input { width: 20px; height: 20px; }
+      .kopt { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 14px 0 0; display:grid; gap: 8px; }
+      .kopt legend { font-weight: 700; padding: 0 4px; }
+      .kcol { display:flex; flex-wrap:wrap; gap: 8px; }
+      .kcol label { display:flex; flex-direction:column; align-items:center; gap: 2px; cursor:pointer; margin:0; }
+      .kcol input { position:absolute; opacity:0; width:1px; height:1px; }
+      .kcol span { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+      .kcol input:checked + span { box-shadow: 0 0 0 2px var(--text); }
+      .kcol input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+      .kcol small { font-size: 11px; color: var(--mut); }
+      .kchk { display:flex; align-items:center; gap: 8px; margin:0; font-weight: 500; } .kchk small { color: var(--mut); }
       .cred { width: 100%; font-size: 14px; } .cred td, .cred th { padding: 8px 6px; } .cred td.pin { font: 700 15px ui-monospace, Menlo, monospace; letter-spacing: .08em; } .cred .btn.wa { min-height: 34px; padding: 4px 10px; font-size: 13px; background: #16A34A; border-color: #16A34A; color: #fff; }
       main a.folder { text-decoration: none; }
     </style>
@@ -1073,28 +1307,74 @@ pages.get("/app/students", async (c) => {
         $('#dCred').showModal();
       }
       $('#dCred').addEventListener('close', () => softReload());
-      // Kartu login siap cetak: 2 kolom di kertas A4, potong lalu bagikan.
+      // Kartu login siap cetak: 2 kolom × 5 baris di A4. Warna, QR, dan kotak foto bisa diatur (diingat di browser ini).
+      const HEXK = ${JSON.stringify(Object.fromEntries(Object.entries(BRAND_COLORS).map(([k, v]) => [k, v.hex])))};
+      const SCHK = ${JSON.stringify(SCH).replace(/</g, "\\u003c")};
+      const kopt = (() => { try { return JSON.parse(localStorage.getItem('kartu') || '{}'); } catch (_) { return {}; } })();
+      { const col = HEXK[kopt.col] ? kopt.col : (HEXK[SCHK.color] ? SCHK.color : 'biru');
+        const r = document.querySelector('input[name=kcol][value="' + col + '"]'); if (r) r.checked = true;
+        if (kopt.qr === false) $('#kQr').checked = false; if (kopt.foto) $('#kFoto').checked = true; }
       $('#credPrint').addEventListener('click', () => {
+        const col = (document.querySelector('input[name=kcol]:checked') || {}).value || 'biru', qr = $('#kQr').checked, foto = $('#kFoto').checked;
+        try { localStorage.setItem('kartu', JSON.stringify({ col, qr, foto })); } catch (_) {}
         const w = window.open('', '_blank'); if (!w) return toast('Izinkan pop-up untuk mencetak.', 'err');
-        const SCH = ${JSON.stringify(SCH).replace(/</g, "\\u003c")};
-        const mark = SCH.has_logo ? '<img src="' + location.origin + '/logo" alt="">' : ${JSON.stringify(LOGO_MARK)};
-        const card = (c) => '<div class="k"><div class="h">' + mark + '<span class="sc"><b>' + esc(SCH.name || 'CBT Yuk') + '</b><small>Kartu login ujian' + (c.class ? ' · ' + esc(c.class) : '') + '</small></span></div><p class="n">' + esc(c.name) + '</p>' +
-          '<table><tr><td>Username</td><td><b>' + esc(c.username) + '</b></td></tr><tr><td>PIN</td><td><b>' + esc(c.pin) + '</b></td></tr></table><p class="u">Masuk di ' + esc(location.host) + '/s/login</p></div>';
+        const C = HEXK[col] || '#2563EB';
+        const mark = SCHK.has_logo ? '<img src="' + location.origin + '/logo" alt="">' : ${JSON.stringify(LOGO_MARK)};
+        const url = (c) => location.origin + '/s/login?u=' + encodeURIComponent(c.username);
+        const card = (c, i) => '<div class="k">' +
+          '<div class="h"><span class="lg">' + mark + '</span><span class="sc"><b>' + esc(SCHK.name || 'CBT Yuk') + '</b><small>KARTU LOGIN UJIAN</small></span>' + (c.class ? '<span class="cl">' + esc(c.class) + '</span>' : '') + '</div>' +
+          '<div class="b">' + (foto ? '<div class="ft">Foto<br>3×4</div>' : '') +
+          '<div class="id"><p class="n">' + esc(c.name) + '</p>' +
+          '<div class="f"><span>Username</span><b' + (c.username.length > 11 ? ' class="sm"' : '') + '>' + esc(c.username) + '</b></div><div class="f"><span>PIN</span><b>' + esc(c.pin) + '</b></div></div>' +
+          (qr ? '<div class="qr" data-u="' + esc(url(c)) + '"></div>' : '') + '</div>' +
+          '<p class="u">' + (qr ? 'Pindai QR atau buka ' : 'Masuk di ') + '<b>' + esc(location.host) + '/s/login</b> · Jangan berikan PIN ke orang lain.</p></div>';
         w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Kartu login siswa</title><style>' +
-          'body{font-family:system-ui,sans-serif;margin:12mm}.g{display:grid;grid-template-columns:1fr 1fr;gap:6mm}' +
-          '.k{border:1.5px dashed #94A3B8;border-radius:10px;padding:10px 14px;break-inside:avoid}.h{display:flex;align-items:center;gap:10px;border-bottom:1px solid #E2E8F0;padding-bottom:6px}.h img,.h svg{width:36px;height:36px;object-fit:contain;flex:0 0 auto}.h svg{--brand:#2563EB}.sc{display:flex;flex-direction:column;font-size:13px;line-height:1.3}.sc b{color:#0F172A}.sc small{color:#64748B}' +
-          '.n{font-size:16px;font-weight:700;margin:6px 0}table{font-size:14px;border-collapse:collapse}td{padding:2px 12px 2px 0}td b{font-family:ui-monospace,monospace;font-size:16px;letter-spacing:.05em}.u{font-size:11px;color:#64748B;margin:6px 0 0}' +
-          '</style></head><body><div class="g">' + creds.map(card).join('') + '</div><script>onload=()=>print()<\\/script></body></html>');
+          '@page{size:A4;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+          'body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;margin:0;color:#0F172A}.g{display:grid;grid-template-columns:1fr 1fr;gap:5mm}' +
+          '.k{--c:' + C + ';height:52mm;border:1px solid color-mix(in srgb,var(--c) 35%,#CBD5E1);border-radius:3mm;overflow:hidden;break-inside:avoid;display:flex;flex-direction:column;background:#fff}' +
+          '.h{background:var(--c);color:#fff;display:flex;align-items:center;gap:2.5mm;padding:2mm 3mm;min-height:12mm}' +
+          '.lg{width:8.5mm;height:8.5mm;border-radius:50%;background:#fff;display:grid;place-items:center;flex:0 0 auto;overflow:hidden}.lg img,.lg svg{width:7mm;height:7mm;object-fit:contain}.lg svg{--brand:var(--c)}' +
+          '.sc{display:flex;flex-direction:column;line-height:1.15;min-width:0;flex:1}.sc b{font-size:11pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sc small{font-size:6.5pt;letter-spacing:.12em;opacity:.9}' +
+          '.cl{background:#fff;color:var(--c);font-weight:700;font-size:8pt;padding:.8mm 2.2mm;border-radius:99px;white-space:nowrap}' +
+          '.b{flex:1;display:flex;gap:3mm;padding:2.5mm 3mm 1mm;align-items:center;min-height:0}' +
+          '.ft{width:17mm;height:22mm;border:1px dashed #94A3B8;border-radius:1.5mm;display:grid;place-items:center;text-align:center;font-size:7pt;color:#94A3B8;flex:0 0 auto}' +
+          '.id{flex:1;min-width:0;display:flex;flex-direction:column;gap:1.2mm}.n{font-size:10.5pt;font-weight:800;margin:0 0 .5mm;line-height:1.2;text-transform:uppercase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}' +
+          '.f{display:flex;align-items:baseline;gap:2mm;background:color-mix(in srgb,var(--c) 8%,#fff);border-left:1mm solid var(--c);border-radius:1mm;padding:.8mm 2mm}.f span{font-size:7pt;color:#64748B;width:13mm;flex:0 0 auto}.f b{font-family:ui-monospace,Consolas,monospace;font-size:11.5pt;letter-spacing:.06em}.f b{white-space:nowrap}.f b.sm{font-size:8.5pt;letter-spacing:0}' +
+          '.qr{width:21mm;height:21mm;flex:0 0 auto}.qr img{width:100%;height:100%;image-rendering:pixelated;display:block}' +
+          '.u{font-size:6.5pt;color:#64748B;margin:0;padding:1mm 3mm 1.8mm;border-top:1px solid #EEF2F7}.u b{color:var(--c)}' +
+          '</style></head><body><div class="g">' + creds.map(card).join('') + '</div>' +
+          (qr ? '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"><\\/script>' : '') +
+          '<script>onload=()=>{try{if(window.qrcode)document.querySelectorAll(".qr").forEach(function(d){var q=qrcode(0,"M");q.addData(d.dataset.u);q.make();d.innerHTML=q.createImgTag(4,0);});else document.querySelectorAll(".qr").forEach(function(d){d.remove();});}catch(e){}setTimeout(function(){print();},300);}<\\/script></body></html>');
         w.document.close();
       });
-      document.getElementById('btnCards')?.addEventListener('click', async (e) => {
-        const id = e.currentTarget.dataset.cls;
-        if (!(await ask('Cetak kartu login untuk kelas ini? PIN semua siswa di kelas ini akan diganti dengan PIN baru.', 'Ganti PIN & cetak'))) return;
-        const r = await fetch('/api/classes/' + id + '/reset-pins', { method: 'POST', credentials: 'same-origin' });
+      // PIN disimpan teracak (tak bisa dibaca ulang), jadi kartu selalu memakai PIN baru: hanya untuk siswa yang dipilih.
+      async function resetAndShow(ids, cn) {
+        const r = await fetch('/api/students/reset-pins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) return toast(j.error || 'Gagal membuat PIN baru.', 'err');
-        const cn = document.querySelector('.clhead h1').textContent;
-        showCreds(j.students.map((x) => ({ ...x, class: cn })));
+        if (!r.ok) { toast(j.error || 'Gagal membuat PIN baru.', 'err'); return false; }
+        showCreds(j.students.map((x) => ({ ...x, class: cn }))); return true;
+      }
+      const pkCount = () => { const n = $('#pkList').querySelectorAll('input:checked').length; $('#pkN').textContent = n + ' dipilih'; $('#pkGo').disabled = !n; $('#pkGo').textContent = n ? 'Ganti PIN & cetak (' + n + ')' : 'Ganti PIN & cetak'; };
+      document.getElementById('btnCards')?.addEventListener('click', () => {
+        const seen = new Set(), list = [...document.querySelectorAll('[data-edit-student]')].map((b) => JSON.parse(b.getAttribute('data-edit-student'))).filter((s) => !seen.has(s.id) && seen.add(s.id));
+        $('#pkList').innerHTML = list.map((s) => '<label class="pk"><input type="checkbox" value="' + esc(s.id) + '"><span>' + esc(s.name) + '</span><small>' + esc(s.username || '') + '</small></label>').join('') || '<p class="muted">Belum ada siswa di kelas ini.</p>';
+        pkCount(); $('#dPick').showModal();
+      });
+      $('#pkList').addEventListener('change', pkCount);
+      $('#pkAll').onclick = () => { $('#pkList').querySelectorAll('input').forEach((i) => i.checked = true); pkCount(); };
+      $('#pkNone').onclick = () => { $('#pkList').querySelectorAll('input').forEach((i) => i.checked = false); pkCount(); };
+      $('#pkGo').onclick = async () => {
+        const ids = [...$('#pkList').querySelectorAll('input:checked')].map((i) => i.value);
+        if (ids.length > 45) return toast('Maksimal 45 siswa sekali cetak. Cetak dalam beberapa kali.', 'err');
+        $('#pkGo').disabled = true;
+        const cn = (document.querySelector('.clhead h1') || {}).textContent || '';
+        if (await resetAndShow(ids, cn)) $('#dPick').close(); else pkCount();
+      };
+      $('#onePin').addEventListener('click', async () => {
+        const name = fedit.name.value;
+        if (!(await ask('Buat PIN baru untuk ' + name + ' saja? PIN lamanya tidak berlaku lagi. Siswa lain tidak berubah.', 'Ganti PIN'))) return;
+        const cn = fedit.class_id.selectedOptions[0] && fedit.class_id.value ? fedit.class_id.selectedOptions[0].textContent : '';
+        if (await resetAndShow([fedit.sid.value], cn)) $('#dlg').close();
       });
       $('#credDl').addEventListener('click', async () => {
         const X = await loadXlsx();
@@ -1314,6 +1594,65 @@ pages.get("/app/exams", async (c) => {
 // Pemantauan layanan (pemilik CBT Yuk): semua sekolah, terutama yang masih uji coba.
 // Hanya email di tabel system_owners.
 
+// Formulir ulasan (dipakai di /app/ulasan dan kartu "Bagaimana ujiannya?" di detail ujian).
+const reviewForm = (examId: string | null, title: string, sub: string) => `
+  <style>
+    .rvf h2 { margin: 0 0 4px; font-size: 18px; } .rvf .sub { margin: 0 0 12px; color: var(--mut); }
+    .rvf .stars { display:flex; gap: 4px; margin: 4px 0 12px; } .rvf .stars button { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 26px; line-height: 1;
+      border: 0; background: transparent; color: var(--line); cursor: pointer; border-radius: 10px; } .rvf .stars button.on { color: #F59E0B; }
+    .rvf .stars button:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+    .rvf textarea { width: 100%; min-height: 96px; } .rvf .row { display:flex; gap: 8px; justify-content:flex-end; margin-top: 10px; flex-wrap: wrap; }
+    .rvf .note { font-size: 13px; color: var(--mut); margin: 8px 0 0; }
+  </style>
+  <section class="card rvf" id="rvf" data-exam="${esc(examId ?? "")}">
+    <h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p>
+    <div class="stars" role="radiogroup" aria-label="Penilaian">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${n === 5}" aria-label="${n} bintang" data-n="${n}" class="on">★</button>`).join("")}</div>
+    <label for="rvName">Nama yang ditampilkan</label><input id="rvName" maxlength="60" placeholder="mis. Pak Budi, guru kelas 6">
+    <label for="rvBody" style="margin-top:10px">Ulasan</label><textarea id="rvBody" maxlength="400" placeholder="Bagaimana ujiannya berjalan? Apa yang membantu, apa yang perlu diperbaiki?"></textarea>
+    <div class="row">${examId ? `<button type="button" id="rvLater">Nanti saja</button>` : ""}<button type="button" class="primary" id="rvGo">Kirim ulasan</button></div>
+    <p class="note">Ulasan tampil di halaman depan CBT Yuk bersama nama dan sekolah Anda.</p>
+  </section>
+  <script>
+  (function () {
+    const box = document.getElementById('rvf'), ex = box.dataset.exam, KEY = 'rv_done:' + (ex || 'umum');
+    let rate = 5;
+    box.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { rate = +b.dataset.n;
+      box.querySelectorAll('[data-n]').forEach((x) => { x.classList.toggle('on', +x.dataset.n <= rate); x.setAttribute('aria-checked', String(+x.dataset.n === rate)); }); });
+    const later = document.getElementById('rvLater');
+    if (later) later.onclick = () => { try { localStorage.setItem(KEY, 'later:' + Date.now()); } catch (_) {} box.remove(); };
+    document.getElementById('rvGo').onclick = async (e) => {
+      const btn = e.currentTarget, body = document.getElementById('rvBody').value.trim();
+      if (body.length < 5) { toast('Tulis ulasan minimal 5 huruf.', 'err'); return; }
+      btn.disabled = true;
+      const r = await fetch('/api/reviews', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: rate, body, exam_id: ex || null, author: document.getElementById('rvName').value.trim() }) }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (!r || !r.ok) { btn.disabled = false; toast(j.error || 'Gagal mengirim. Periksa internet, lalu coba lagi.', 'err'); return; }
+      try { localStorage.setItem(KEY, 'done'); } catch (_) {}
+      box.innerHTML = '<h2>Terima kasih 🙏</h2><p class="sub" style="margin:0">Ulasan Anda sudah tampil di halaman depan CBT Yuk.</p>';
+    };
+  })();
+  </script>`;
+
+pages.get("/app/ulasan", async (c) => {
+  const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.redirect("/masuk");
+  return c.html(base("Tulis ulasan", `
+    <div class="page-head"><div><h1>Tulis ulasan</h1><p>Ceritakan pengalaman sekolah Anda memakai CBT Yuk.</p></div></div>
+    <div style="max-width:620px">${reviewForm(null, "Bagaimana pengalaman Anda?", "Ulasan singkat sangat membantu guru lain yang sedang mencari aplikasi ujian.")}</div>
+  `, { role: sess.role }));
+});
+
+// Pengelola: sembunyikan / tampilkan / hapus ulasan.
+pages.post("/owner/reviews/:id", async (c) => {
+  const sess = await requireOwner(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.json({ error: "forbidden" }, 403);
+  const id = c.req.param("id"), act = (await c.req.json().catch(() => ({})) as { act?: string }).act;
+  await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
+    act === "delete" ? tx`delete from reviews where id = ${id}` : tx`update reviews set hidden = ${act === "hide" ? 1 : 0} where id = ${id}`);
+  return c.json({ ok: true });
+});
+
 pages.get("/owner", async (c) => {
   const sess = await requireOwner(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (!sess) return c.redirect("/masuk");
@@ -1328,6 +1667,9 @@ pages.get("/owner", async (c) => {
       greatest((select max(started_at) from exam_sessions x where x.school_id = s.id),
                (select max(created_at) from audit_log x where x.school_id = s.id)) as last_active
     from schools s order by s.created_at desc`);
+  const revs = await withTenant(sql, { schoolId: "", role: "owner" }, (tx) =>
+    tx`select id, author, context, rating, body, hidden, created_at from reviews order by created_at desc limit 200`) as unknown as
+    Array<{ id: string; author: string; context: string; rating: number; body: string; hidden: number | boolean; created_at: string }>;
   type R = { id: string; name: string; level: string; plan: string; created_at: string; operator_name: string; operator_phone: string;
     active: boolean; admin_email: string | null; students: number; questions: number; exams: number; sessions: number; last_active: string | null };
   const list = rows as unknown as R[];
@@ -1369,6 +1711,24 @@ pages.get("/owner", async (c) => {
         <tbody>${body}</tbody>
       </table>
     </div>
+    <div class="card" id="ulasan">
+      <h2>Ulasan (${revs.filter((r) => !r.hidden).length} tampil di beranda)</h2>
+      <p class="muted" style="margin-top:-6px">Ulasan dari guru langsung tampil. Sembunyikan atau hapus yang tidak pantas.</p>
+      <table><thead><tr><th>Ulasan</th><th>Oleh</th><th>Tanggal</th><th></th></tr></thead><tbody>
+      ${revs.map((r) => `<tr${r.hidden ? ' style="opacity:.5"' : ""}><td><span style="color:#F59E0B">${"★".repeat(r.rating)}</span><br>${esc(r.body)}</td>
+        <td><b>${esc(r.author)}</b><br><span class="muted">${esc(r.context)}</span></td><td>${esc(String(r.created_at).slice(0, 10))}</td>
+        <td style="white-space:nowrap"><button type="button" data-rv="${esc(r.id)}" data-act="${r.hidden ? "show" : "hide"}">${r.hidden ? "Tampilkan" : "Sembunyikan"}</button>
+        <button type="button" data-rv="${esc(r.id)}" data-act="delete">Hapus</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Belum ada ulasan.</td></tr>`}
+      </tbody></table>
+    </div>
+    <script>
+      document.getElementById('ulasan').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-rv]'); if (!b) return;
+        if (b.dataset.act === 'delete' && !(await ask('Hapus ulasan ini?'))) return;
+        const r = await fetch('/owner/reviews/' + b.dataset.rv, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: b.dataset.act }) });
+        if (r.ok) { sessionStorage.setItem('yk_flash', JSON.stringify({ msg: 'Ulasan diperbarui.', kind: 'ok' })); location.reload(); } else toast('Gagal.', 'err');
+      });
+    </script>
   `, { role: sess.role }));
 });
 
@@ -1396,6 +1756,7 @@ pages.get("/app/settings", async (c) => {
       ${admin ? tile("#profil", "Profil sekolah", "Nama, jenjang, NPSN, dan kontak operator", "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6") : ""}
       ${admin ? tile("#tampilan", "Tampilan", "Logo dan warna sekolah", "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01") : ""}
       ${admin ? tile("/app/users", "Guru & admin", "Undang guru, pengawas, atau admin lain", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M19 8v6M16 11h6") : ""}
+      ${tile("/app/password", "Password saya", "Buat atau ganti password untuk masuk tanpa Google", "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2")}
       ${tile("/app/pin-resets", "Reset PIN siswa", "Setujui permintaan siswa yang lupa PIN", "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4", pending ? ` <span class="pill closed">${pending}</span>` : "")}
       ${admin ? tile("/app/restore", "Backup & pulihkan", "Simpan cadangan data sekolah ke file", "M4 12a8 8 0 1 0 3-6.2M4 4v4h4") : ""}
     </div>
@@ -1506,7 +1867,7 @@ pages.get("/app/exams/new", async (c) => {
       tx`select c.id, c.name, c.year, (select count(*) from students s where s.class_id = c.id and s.active)::int as n
                         from classes c order by c.year desc, c.name`,
       tx`select q.id, q.type, substring(q.content->>'text', 1, 140) as text, q.points, q.category_id
-                       from questions q order by q.created_at desc limit 500`,
+                       from questions q order by q.created_at desc limit 5000`,
       tx`select id, name from categories order by name`,
       tx`select id, title from exam_groups order by title`,
     ]);
@@ -1542,11 +1903,24 @@ pages.get("/app/exams/new", async (c) => {
       </section>
 
       <section class="card wstep" data-s="3" hidden>
-        <h2>Pilih soal</h2>
-        <p class="muted" style="margin-top:-6px">Ketuk kartu untuk memakai semua soal di kategori itu. Bisa lebih dari satu.</p>
+        <h2>Masukkan soal</h2>
+        <div class="upbig">
+          <div class="upbig-t"><b>Punya soal di Word? Upload saja.</b><span>Semua soal di file langsung masuk ke ujian ini. Tidak perlu pilih satu per satu.</span></div>
+          <label class="btn primary">${icon("M12 16V4M7 9l5-5 5 5M5 20h14")}Upload file Word / PDF<input type="file" id="wDoc" accept=".docx,.pdf" hidden></label>
+          <details class="upfmt"><summary>Lihat contoh format</summary>
+            <pre class="sample">1. Ibu kota Indonesia adalah …
+A. Bandung
+B. Jakarta
+C. Surabaya
+Jawaban: B</pre>
+            <p class="muted" style="margin:6px 0 0">Kunci boleh ditulis "Jawaban: B", ditaruh di akhir file ("Kunci Jawaban 1. B 2. C …"), atau cukup <b>warnai / stabilo / tebalkan</b> pilihan yang benar. Soal tanpa pilihan jadi uraian.
+            <a href="/app/questions?upload=1" target="_blank" rel="noopener">Unduh contoh file Word</a></p>
+          </details>
+          <p id="wDocMsg" class="muted" style="margin:8px 0 0" hidden></p>
+        </div>
+        <p class="muted" style="margin:14px 0 6px">Atau pakai soal yang sudah ada di bank soal. Ketuk kartu untuk memakai semua soal di kategori itu.</p>
         <div class="folders" id="catCards"></div>
         <div class="wupl">
-          <label class="btn">${icon("M12 16V4M7 9l5-5 5 5M5 20h14")}Upload Word/PDF<input type="file" id="wDoc" accept=".docx,.pdf" hidden></label>
           <a class="btn ai" href="${AI_SOAL}" target="_blank" rel="noopener">${icon("m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4l-5 16")}Buat soal dengan AI</a>
         </div>
         <p class="pickcount" id="qCount2"></p>
@@ -1580,6 +1954,7 @@ pages.get("/app/exams/new", async (c) => {
         <label class="sw-row"><span><b>Acak pilihan jawaban</b><small>Huruf A–E berbeda tiap siswa</small></span><input type="checkbox" class="switch" name="shuffle_options" checked></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Siswa harus mengetik token yang tampil di layar Pantau (berganti tiap 15 menit), jadi tidak bisa mulai dari rumah</small></span><input type="checkbox" class="switch" name="use_token"></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b><small>Nilai muncul begitu siswa mengumpulkan</small></span><input type="checkbox" class="switch" name="show_score" checked></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar (ratusan siswa). Jawaban tetap tersimpan di HP dan dikirim berkelompok; status di layar Pantau diperbarui lebih jarang (± 2 menit). Pelanggaran tetap tercatat langsung.</small></span><input type="checkbox" class="switch" name="hemat"></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Setelah <input name="lock_after_violations" type="number" min="1" max="20" value="3" style="width:64px;min-height:36px;padding:4px 8px;display:inline-block"> kali keluar layar/pindah aplikasi, ujian terkunci dan siswa minta kode ke pengawas. Bila terulang setelah dibuka, jawaban dikumpulkan otomatis.</small></span><input type="checkbox" class="switch" id="acSw" checked></label>
         <input type="hidden" name="anticheat_level" value="warn">
         <details style="margin-top:12px"><summary>Pengaturan lanjutan</summary>
@@ -1621,7 +1996,14 @@ pages.get("/app/exams/new", async (c) => {
       .cls:has(input:checked) { border-color:var(--ink); background:color-mix(in srgb, var(--pencil) 14%, transparent); }
       .cls small { margin-left:auto; color:var(--mut); font-weight:400; }
       .wnav { justify-content:space-between; }
-      .wupl { display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 10px; }
+      .wupl { display:grid; grid-template-columns: 1fr; gap: 8px; margin: 4px 0 10px; }
+      .upbig { border: 2px dashed var(--brand); border-radius: 14px; padding: 16px; background: var(--soft); display:grid; gap: 10px; }
+      .upbig-t { display:grid; gap: 2px; } .upbig-t span { color: var(--mut); font-size: 14px; }
+      .upbig .btn.primary { justify-self: start; }
+      .upbig .btn.busy { opacity: .6; pointer-events: none; }
+      .upfmt summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+      .upfmt .sample { margin: 8px 0 0; padding: 10px 12px; background: var(--surface); border-radius: 10px; border: 1px solid var(--line); font-size: 13px; white-space: pre-wrap; }
+      #wDocMsg:not([hidden]) { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
       .wupl .btn { min-height: 48px; gap: 8px; white-space: normal; line-height: 1.2; text-align: center; margin: 0; font-weight: 600; }
       .wupl svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
       .wupl .ai { background: linear-gradient(135deg, #A855F7, #EC4899); color: #fff; border-color: transparent; }
@@ -1694,22 +2076,35 @@ pages.get("/app/exams/new", async (c) => {
       });
       document.getElementById('wDoc').addEventListener('change', async (e) => {
         const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-        toast('Membaca ' + file.name + '…');
+        const box = document.getElementById('wDocMsg'), btn = e.target.closest('label');
+        const status = (t) => { box.textContent = t; box.hidden = false; };
+        btn.classList.add('busy'); btn.setAttribute('aria-disabled', 'true'); e.target.disabled = true;
+        status('⏳ Membaca ' + file.name + '…');
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 90000);
         try {
           const buf = await file.arrayBuffer();
           const lines = /\\.pdf$/i.test(file.name) ? await pdfLines(buf) : await docxLines(buf);
           const parsed = parseLines(lines); const good = parsed.filter(([, err]) => !err).map(([q]) => q);
-          if (!good.length) { toast('Tidak ada soal yang dikenali. Pastikan soal bernomor (1. 2. 3.) dan pilihan diawali A. B. C.', 'err'); return; }
+          if (!good.length) {
+            box.textContent = parsed.length ? 'Soal terbaca, tapi kuncinya belum ada. Tambahkan "Jawaban: B" di bawah tiap soal, atau warnai/tebalkan pilihan yang benar.' : 'Tidak ada soal yang dikenali. Pastikan soal bernomor (1. 2. 3.) dan pilihan diawali A. B. C. Lihat contoh format di atas.';
+            toast(box.textContent, 'err'); return; }
           const cat = (f.title.value.trim() || file.name.replace(/\\.[^.]+$/, '')).slice(0, 60);
+          status('⏳ Menyimpan ' + good.length + ' soal… (jangan tutup halaman)');
           const r = await fetch('/api/questions/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ questions: good.map((q) => ({ ...q, category_name: cat })) }) });
+            body: JSON.stringify({ questions: good.map((q) => ({ ...q, category_name: cat })) }), signal: ac.signal });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
           const [qs, cats] = await Promise.all([fetch('/api/questions', { credentials: 'same-origin' }).then((x) => x.json()), fetch('/api/categories', { credentials: 'same-origin' }).then((x) => x.json())]);
           D.questions = qs.map((q) => ({ id: q.id, type: q.type, text: (q.content && q.content.text || '').slice(0, 140), points: q.points, category_id: q.category_id }));
           D.cats = cats; (j.ids || []).forEach((id) => pickedQ.add(id)); drawQ();
-          toast(j.ok + ' soal dari ' + file.name + ' masuk ke bank soal dan sudah dipilih.' + (parsed.length > good.length ? ' ' + (parsed.length - good.length) + ' soal dilewati (kunci belum ada).' : ''), 'ok');
-        } catch (x) { toast('Gagal membaca file: ' + x.message, 'err'); }
+          const skip = parsed.filter(([, err]) => err).map(([q]) => q.row);
+          const msg = '✓ ' + j.ok + ' soal dari ' + file.name + ' sudah masuk ke ujian ini.' + (skip.length ? ' Soal nomor ' + skip.join(', ') + ' dilewati karena kuncinya belum ada: tambahkan "Jawaban: B" atau warnai pilihan yang benar, lalu upload lagi.' : '');
+          status(msg);
+          toast(j.ok + ' soal masuk ke ujian ini.' + (skip.length ? ' ' + skip.length + ' dilewati.' : ''), 'ok');
+        } catch (x) {
+          const m = x.name === 'AbortError' ? 'Penyimpanan terlalu lama. Periksa koneksi internet, lalu coba lagi.' : /fetch|network|Load failed/i.test(x.message) ? 'Koneksi terputus. Periksa internet, lalu coba lagi.' : 'Gagal membaca file: ' + x.message;
+          status('⚠ ' + m); toast(m, 'err');
+        } finally { clearTimeout(tm); btn.classList.remove('busy'); btn.removeAttribute('aria-disabled'); e.target.disabled = false; }
       });
       document.getElementById('acSw').addEventListener('change', (e) => { f.anticheat_level.value = e.target.checked ? 'warn' : 'log'; });
       qSearch.addEventListener('input', drawQ); qCat.addEventListener('change', drawQ);
@@ -1772,7 +2167,7 @@ pages.get("/app/exams/new", async (c) => {
             title: f.title.value.trim(), kind: f.kind.value.trim(), duration_minutes: +f.duration_minutes.value,
             starts_at: when === 'sched' ? iso(f.starts_at.value) : null, ends_at: when === 'sched' ? iso(f.ends_at.value) : null,
             shuffle_questions: f.shuffle_questions.checked, shuffle_options: f.shuffle_options.checked,
-            use_token: f.use_token.checked, show_score: f.show_score.checked,
+            use_token: f.use_token.checked, show_score: f.show_score.checked, hemat: f.hemat.checked,
             anticheat_level: f.anticheat_level.value, lock_after_violations: f.lock_after_violations.value ? +f.lock_after_violations.value : null,
             questions_per_session: +f.questions_per_session.value || 0,
             scoring_config: pen > 0 ? { wrong_penalty: pen } : {},
@@ -1801,10 +2196,10 @@ pages.get("/app/exams/:id", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const data = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
-    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score from exams where id = ${examId}`;
+    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score, hemat from exams where id = ${examId}`;
     if (ex.length === 0) return null;
     const [bank, picked, classes, pickedClasses, scores, summary, needsManual] = await Promise.all([
-      tx`select id, content from questions order by created_at desc limit 500`,
+      tx`select id, content - 'image' - 'audio' - 'option_images' - 'html' as content from questions order by created_at desc limit 5000`,
       tx`select question_id from exam_questions where exam_id = ${examId}`,
       tx`select id, name from classes order by year desc, name`,
       tx`select class_id from exam_classes where exam_id = ${examId}`,
@@ -1836,7 +2231,7 @@ pages.get("/app/exams/:id", async (c) => {
   if (!data) return c.notFound();
 
   type Ex = { id: string; title: string; kind: string; duration_minutes: number; status: string; starts_at: string | null; ends_at: string | null;
-    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean };
+    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean; hemat: boolean | number };
   type Q = { id: string; content: { text: string; options: string[] } };
   type Cls = { id: string; name: string };
   const ex = data.ex as unknown as Ex;
@@ -1892,6 +2287,11 @@ pages.get("/app/exams/:id", async (c) => {
     <div class="card" id="okBanner" hidden style="border-color:var(--ok)"><b>Ujian tersimpan.</b> Atur detail di bawah, atau kembali ke <a href="/app/exams">daftar ujian</a>.</div>
     <script>if (new URLSearchParams(location.search).has("baru")) document.getElementById("okBanner").hidden = false;</script>
     <a class="crumb" href="/app/exams">‹ Semua ujian</a>
+    ${ex.status === "closed" || (ex.ends_at && new Date(ex.ends_at).getTime() < Date.now()) || scores.some((r) => r.status === "submitted") ? `
+    <div id="rvWrap" hidden>${reviewForm(ex.id, "Bagaimana ujian ini berjalan?", "Ulasan singkat Anda tampil di halaman depan CBT Yuk dan membantu guru lain.")}</div>
+    <script>(function () { let v = null; try { v = localStorage.getItem('rv_done:' + ${JSON.stringify(ex.id)}); } catch (_) {}
+      const later = v && v.startsWith('later:') && Date.now() - +v.slice(6) < 3 * 86400000;
+      if (v !== 'done' && !later) document.getElementById('rvWrap').hidden = false; })();</script>` : ""}
     <div class="card exhero">
       <div class="exh-top">
         <div><h1>${esc(ex.title)}</h1>
@@ -1920,6 +2320,7 @@ pages.get("/app/exams/:id", async (c) => {
         <label class="sw-row"><span><b>Acak pilihan jawaban</b></span><input type="checkbox" class="switch" name="shuffle_options" ${ex.shuffle_options ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Token tampil di layar Pantau</small></span><input type="checkbox" class="switch" name="use_token" ${ex.use_token ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b></span><input type="checkbox" class="switch" name="show_score" ${ex.show_score ? "checked" : ""}></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar: kiriman jawaban dan status Pantau lebih jarang (± 2 menit)</small></span><input type="checkbox" class="switch" name="hemat" ${ex.hemat ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Batas keluar layar: <input name="lock_after_violations" type="number" min="1" max="20" value="${ex.lock_after_violations || 3}" style="width:64px;min-height:34px;padding:4px 8px;display:inline-block"> kali</small></span><input type="checkbox" class="switch" name="ac" ${ex.anticheat_level !== "log" ? "checked" : ""}></label>
       </div>
       <div class="sheet-foot"><span class="spacer"></span><button class="primary" type="submit">Simpan perubahan</button></div>
@@ -1962,6 +2363,8 @@ pages.get("/app/exams/:id", async (c) => {
         <button type="button" id="xlsBtn"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Unduh nilai (Excel)</button>
         ${needsManual && sess.role !== "proctor" ? `<a class="btn primary" href="/app/exams/${esc(examId)}/uraian"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Nilai uraian</a>` : ""}
         <button type="button" id="waRekap"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.7-5A9 9 0 1 1 8 19.3zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a4 4 0 0 1-2-2l1-1-1-2z"/></svg>Bagikan rekap ke WA</button>
+        ${sess.role !== "proctor" ? `<button type="button" id="regrade" title="Pakai kunci jawaban terbaru untuk semua siswa yang sudah mengumpulkan"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>Hitung ulang nilai</button>` : ""}
+        <a class="btn" href="/app/exams/${esc(examId)}/certs"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 13.5 7 21l5-3 5 3-1.5-7.5"/></svg>Sertifikat</a>
         <a class="btn" href="/app/exams/${esc(examId)}/items"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Analisis soal</a>
         <a class="btn" href="/app/exams/${esc(examId)}/admin?doc=hadir"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4"/></svg>Daftar hadir &amp; berita acara</a>
         <a class="btn" href="/app/exams/${esc(examId)}/print"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></svg>Cetak soal</a>
@@ -1982,6 +2385,23 @@ pages.get("/app/exams/:id", async (c) => {
       document.getElementById('waShare').onclick = () => wa('📢 *' + XD.title + '*\\n' + XD.kind + ' · ' + XD.dur + ' menit' + (XD.cls.length ? '\\nKelas: ' + XD.cls.join(', ') : '') +
         (XD.when ? '\\n🗓 ' + XD.when : '') + '\\n\\nMasuk di: ' + location.origin + '/s/login\\nPakai username dan PIN masing-masing.' +
         (XD.token ? '\\n🔑 Token diberikan pengawas di ruangan.' : '') + '\\n\\nSemangat! 💪');
+      document.getElementById('regrade')?.addEventListener('click', async (e) => {
+        const b = e.currentTarget, label = b.innerHTML;
+        if (!(await ask('Hitung ulang nilai semua siswa yang sudah mengumpulkan dengan kunci jawaban terbaru? Nilai uraian yang sudah diberi guru tetap dipakai.', 'Hitung ulang'))) return;
+        b.disabled = true;
+        let after = '', total = 0, changed = 0;
+        try {
+          for (;;) {
+            const r = await fetch('/api/exams/${esc(examId)}/regrade', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ after }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+            total += j.done; changed += j.changed; b.textContent = 'Menghitung… ' + total + ' siswa';
+            if (!j.next) break; after = j.next;
+          }
+          toast('Selesai: ' + total + ' siswa dihitung ulang, ' + changed + ' nilai berubah.', 'ok'); setTimeout(() => softReload(), 800);
+        } catch (x) { toast('Gagal menghitung ulang: ' + x.message + (total ? ' (' + total + ' siswa sudah diproses)' : ''), 'err'); }
+        b.disabled = false; b.innerHTML = label;
+      });
       document.getElementById('waRekap').onclick = () => {
         const sc = XD.scores.map((r) => r.final_score).filter((v) => v != null).map(Number);
         const avg = sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : '-';
@@ -2011,7 +2431,7 @@ pages.get("/app/exams/:id", async (c) => {
         const body = { title: edF.title.value.trim(), duration_minutes: +edF.duration_minutes.value,
           starts_at: iso(edF.starts_at.value), ends_at: iso(edF.ends_at.value),
           shuffle_questions: edF.shuffle_questions.checked, shuffle_options: edF.shuffle_options.checked,
-          use_token: edF.use_token.checked, show_score: edF.show_score.checked,
+          use_token: edF.use_token.checked, show_score: edF.show_score.checked, hemat: edF.hemat.checked,
           anticheat_level: edF.ac.checked ? 'warn' : 'log', lock_after_violations: +edF.lock_after_violations.value || 3 };
         const r = await fetch('/api/exams/' + EID, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const j = await r.json().catch(() => ({}));
@@ -2244,8 +2664,34 @@ pages.get("/app/exams/:id/admin", async (c) => {
 });
 
 // Versi server dari window.fmtText (dipakai di cetak soal).
-const fmt = (t: string) => esc(t).replace(/\*\*([^*]+?)\*\*/g, "<b>$1</b>").replace(/__([^_]+?)__/g, "<u>$1</u>").replace(/~~([^~]+?)~~/g, "<s>$1</s>")
-  .replace(/\*([^*\s][^*]*?)\*/g, "<i>$1</i>").replace(/\^([^^\s]{1,20})\^/g, "<sup>$1</sup>").replace(/~([^~\s]{1,20})~/g, "<sub>$1</sub>");
+const fmt = (t: string) => ltrLabels(keepSpaces(fracHtml(esc(t).replace(/\*\*([^*]+?)\*\*/g, "<b>$1</b>").replace(/__([^_]+?)__/g, "<u>$1</u>").replace(/~~([^~]+?)~~/g, "<s>$1</s>")
+  .replace(/\*([^*\s][^*]*?)\*/g, "<i>$1</i>").replace(/\^([^^\s]{1,20})\^/g, "<sup>$1</sup>").replace(/~([^~\s]{1,20})~/g, "<sub>$1</sub>")))).replace(/\n/g, "<br>");
+
+// Sertifikat semua peserta yang sudah selesai (satu per halaman), atau satu siswa (?sid=...).
+pages.get("/app/exams/:id/certs", async (c) => {
+  const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.redirect("/");
+  const examId = c.req.param("id"), one = c.req.query("sid") ?? "";
+  const sql = connectDb(c.env);
+  const data = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
+    const e = await tx`select title, kind from exams where id = ${examId}`;
+    if (!e.length) return null;
+    const rows = await tx`select st.name, c.name as class_name, es.finished_at, sc.final_score
+      from exam_sessions es join students st on st.id = es.student_id left join classes c on c.id = st.class_id
+      left join scores sc on sc.session_id = es.id
+      where es.exam_id = ${examId} and es.status in ('submitted','expired') and (${one} = '' or es.id = ${one})
+      order by c.name, st.name`;
+    const sch = await tx`select name, color, logo_key is not null as has_logo, cert_style from schools where id = ${sess.sid}`;
+    return { ex: e[0] as { title: string; kind: string }, rows: rows as unknown as Array<{ name: string; class_name: string | null; finished_at: string | null; final_score: string | null }>,
+      sch: sch[0] as { name: string; color: string | null; has_logo: boolean | number; cert_style: unknown } };
+  });
+  if (!data) return c.notFound();
+  if (!data.rows.length) return c.html(base("Sertifikat", `<div class="card"><p>Belum ada siswa yang selesai mengerjakan ujian ini.</p><a class="btn" href="/app/exams/${esc(examId)}">‹ Kembali</a></div>`, { role: sess.role }));
+  return c.html(certPage(data.rows.map((r) => ({ name: r.name, className: r.class_name, title: data.ex.title, kind: kindLabel(data.ex.kind),
+      score: r.final_score == null ? null : +r.final_score, finishedAt: r.finished_at })),
+    { name: data.sch.name, color: brandHex(data.sch.color), hasLogo: !!data.sch.has_logo }, cleanCertStyle(data.sch.cert_style),
+    { back: `/app/exams/${examId}`, title: "Sertifikat " + data.ex.title, editable: sess.role !== "proctor" }));
+});
 
 pages.get("/app/exams/:id/print", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
@@ -2270,13 +2716,14 @@ pages.get("/app/exams/:id/print", async (c) => {
   if (!data) return c.notFound();
   const ex = data.ex as { title: string; kind: string; duration_minutes: number };
   type Q = { position: number; type: string; points: string;
-    content: { text: string; options?: string[]; left?: string[]; right?: string[]; image?: string };
+    content: { text: string; options?: string[]; left?: string[]; right?: string[]; image?: string; option_images?: (string | null)[]; text_after?: string };
     answer_key: Record<string, unknown> | null; rubric: string | null;
     passage_title: string | null; passage_body: string | null };
   const list = (data.qs as unknown as Q[]).map((q) => {
     let body = `<p class="qtext"><b>${q.position}. (${q.points} pts)</b> ${fmt(q.content.text)}</p>`;
     if (q.passage_body) body = `<div class="passage"><b>${esc(q.passage_title ?? "Bacaan")}</b><br>${esc(q.passage_body)}</div>` + body;
     if (q.content.image) body += `<img src="${esc(q.content.image)}" style="max-width:300px; max-height:200px; display:block; margin:4px 0">`;
+    if (q.content.text_after) body += `<p class="qtext">${fmt(q.content.text_after)}</p>`;
     if (q.type === "pg" || q.type === "benar_salah" || q.type === "pgk_centang") {
       body += `<ol type="A" style="margin:4px 0 0 20px">` +
         (q.content.options ?? []).map((o, i) => {
@@ -2284,7 +2731,8 @@ pages.get("/app/exams/:id/print", async (c) => {
             (q.type === "pgk_centang" && Array.isArray(q.answer_key.correct) && (q.answer_key.correct as number[]).includes(i)) ||
             (q.type !== "pgk_centang" && q.answer_key.index === i)
           );
-          return `<li ${marker ? "style=\"background:#dcfce7; font-weight:600\"" : ""}>${fmt(o)}${marker ? " ✓" : ""}</li>`;
+          const oi = q.content.option_images?.[i];
+          return `<li ${marker ? "style=\"background:#dcfce7; font-weight:600\"" : ""}>${fmt(o)}${oi && oi.startsWith("data:image/") ? `<br><img src="${esc(oi)}" alt="" style="max-width:200px; max-height:140px; margin:2px 0">` : ""}${marker ? " ✓" : ""}</li>`;
         }).join("") + `</ol>`;
     } else if (q.type === "pgk_kategori") {
       const st = ((q.content as { statements?: string[] }).statements ?? []), vs = (q.answer_key?.values as number[] | undefined) ?? [];
@@ -2308,7 +2756,7 @@ pages.get("/app/exams/:id/print", async (c) => {
   }).join("");
   return c.html(`<!doctype html><html lang="id"><head>
 <meta charset="utf-8"><title>${esc(ex.title)}</title>
-<style>
+<style>${FRAC_CSS}
   @page { size: A4; margin: 15mm; }
   body { font: 13px/1.5 Georgia, serif; color: #111; margin: 0; background: #fafafa; }
   main { max-width: 720px; margin: 20px auto; background: #fff; padding: 24px; }
@@ -2838,24 +3286,25 @@ pages.get("/app/users", async (c) => {
   if (sess.role !== "admin") return c.html(base("Staf", `<div class="card"><p class="err">Hanya admin yang boleh melihat halaman ini.</p><a class="btn" href="/app">Dashboard</a></div>`, { role: sess.role }));
   const sql = connectDb(c.env);
   const users = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) =>
-    tx`select id, email, name, role, active, google_sub is not null as linked
+    tx`select id, email, name, role, active, google_sub is not null as linked, password_hash is not null as has_pw
        from users order by email`,
   );
-  type U = { id: string; email: string; name: string | null; role: string; active: boolean; linked: boolean };
+  type U = { id: string; email: string; name: string | null; role: string; active: boolean; linked: boolean; has_pw: boolean };
   const ROLE: Record<string, string> = { admin: "Admin", teacher: "Guru", proctor: "Pengawas" };
   const list = (users as unknown as U[]).map((u) => {
     const isSelf = u.id === sess.uid;
-    const st = !u.active ? `<span class="pill closed">nonaktif</span>` : u.linked ? "" : `<span class="pill">belum pernah masuk</span>`;
+    const st = !u.active ? `<span class="pill closed">nonaktif</span>` : (u.linked ? "" : u.has_pw ? "" : `<span class="pill">belum pernah masuk</span>`) + (u.has_pw ? ` <span class="pill">punya password</span>` : "");
     return `<div class="lrow" data-uid="${esc(u.id)}">
       <span class="av">${esc((u.name || u.email).charAt(0).toUpperCase())}</span>
       <span class="lt"><b>${esc(u.name || u.email.split("@")[0])}${isSelf ? ` <span class="muted">(Anda)</span>` : ""}</b><span>${esc(u.email)} ${st}</span></span>
+      <button type="button" class="pwbtn" data-action="password" data-name="${esc(u.name || u.email)}" title="Buat password untuk masuk tanpa Google">${u.has_pw ? "Reset password" : "Buat password"}</button>
       <select data-field="role" aria-label="Peran" ${isSelf ? "disabled" : ""}>${Object.entries(ROLE).map(([r, t]) => `<option value="${r}" ${r === u.role ? "selected" : ""}>${t}</option>`).join("")}</select>
       ${isSelf ? "" : `<span class="acts"><button type="button" class="ibtn" data-action="toggle" data-on="${u.active}" aria-label="${u.active ? "Nonaktifkan" : "Aktifkan"}" title="${u.active ? "Nonaktifkan" : "Aktifkan"}">${icon(u.active ? "M18.4 5.6A9 9 0 1 1 5.6 5.6M12 3v9" : "M5 12l5 5L20 7")}</button><button type="button" class="ibtn del" data-action="delete" aria-label="Hapus" title="Hapus">${ICON_DEL}</button></span>`}
     </div>`;
   }).join("");
   return c.html(base("Guru & admin", `
     <a class="crumb" href="/app/settings">‹ Pengaturan</a>
-    <div class="page-head"><div><h1>Guru &amp; admin</h1><p>Orang yang boleh masuk ke sekolah ini. Mereka masuk dengan akun Google memakai email yang Anda undang.</p></div>
+    <div class="page-head"><div><h1>Guru &amp; admin</h1><p>Orang yang boleh masuk ke sekolah ini. Mereka masuk dengan akun Google memakai email yang Anda undang, atau dengan email + password yang Anda buatkan.</p></div>
       <button class="primary" type="button" id="invBtn">+ Undang</button></div>
     <div class="roles">
       <div><b>Admin</b><span>Semua fitur, termasuk pengaturan sekolah dan staf.</span></div>
@@ -2866,14 +3315,27 @@ pages.get("/app/users", async (c) => {
     <dialog id="inv" class="sheet" aria-labelledby="invT"><form id="finv" style="display:flex;flex-direction:column;min-height:0;flex:1">
       <div class="sheet-head"><h2 id="invT">Undang guru atau admin</h2><button type="button" class="x" id="invX" aria-label="Tutup">✕</button></div>
       <div class="sheet-body">
-        <label>Email Google</label><input name="email" type="email" required placeholder="guru@gmail.com" autocomplete="off">
+        <label>Email</label><input name="email" type="email" required placeholder="guru@gmail.com" autocomplete="off">
         <label>Nama <span class="muted">(opsional)</span></label><input name="name" placeholder="Bu Rina">
         <label>Peran</label><select name="role"><option value="teacher">Guru</option><option value="proctor">Pengawas</option><option value="admin">Admin</option></select>
-        <p class="muted">Setelah diundang, minta mereka buka <b>cbt-yuk.web.id</b> lalu ketuk <b>Masuk dengan Google</b>.</p>
+        <label class="sw-row" style="margin-top:10px"><input type="checkbox" name="mkpw" checked style="width:20px;height:20px"><span><b>Buatkan password</b><small>Supaya bisa masuk dengan email + password, tanpa akun Google.</small></span></label>
+        <p class="muted">Mereka masuk di <b>cbt-yuk.web.id/masuk</b> → <b>Saya guru / admin</b>: dengan Google (email Gmail) atau dengan email + password.</p>
       </div>
       <div class="sheet-foot"><span class="spacer"></span><button class="primary" type="submit">Undang</button></div>
     </form></dialog>
+    <dialog id="dPw" class="sheet" aria-labelledby="dPwT">
+      <div class="sheet-head"><h2 id="dPwT">Password masuk</h2><button type="button" class="x" data-close-pw aria-label="Tutup">✕</button></div>
+      <div class="sheet-body">
+        <p class="err" style="margin-top:0">Catat atau kirim sekarang. Password hanya tampil sekali ini.</p>
+        <div class="pwbox"><span>Nama</span><b id="pwN"></b><span>Email</span><b id="pwE"></b><span>Password</span><b id="pwP" class="mono"></b></div>
+        <p class="muted" style="font-size:13px">Masuk di <b>cbt-yuk.web.id/masuk</b> → Saya guru / admin → isi email &amp; password. Setelah masuk, password bisa diganti di Pengaturan → Password saya.</p>
+      </div>
+      <div class="sheet-foot"><button type="button" data-close-pw>Tutup</button><span class="spacer"></span><button type="button" id="pwCopy">Salin</button><a class="btn primary" id="pwWa" target="_blank" rel="noopener">Kirim lewat WA</a></div>
+    </dialog>
     <style>
+      .pwbox { display:grid; grid-template-columns: auto 1fr; gap: 6px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+      .pwbox span { color: var(--mut); font-size: 13px; } .pwbox b { overflow-wrap:anywhere; } .pwbox .mono { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: .06em; }
+      .lrow .pwbtn { min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
       .roles { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px; }
       .roles div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display:flex; flex-direction:column; gap:2px; }
       .roles span { color: var(--mut); font-size: 13px; }
@@ -2883,16 +3345,34 @@ pages.get("/app/users", async (c) => {
       @media (max-width: 560px) { .lrow { flex-wrap: wrap; } .lrow select { flex: 1; } }
     </style>
     <script>
-      const inv = document.getElementById('inv');
+      const inv = document.getElementById('inv'), dPw = document.getElementById('dPw');
+      let pwTxt = '';
+      function showPw(j) {
+        document.getElementById('pwN').textContent = j.name || '-'; document.getElementById('pwE').textContent = j.email; document.getElementById('pwP').textContent = j.password;
+        pwTxt = 'Akun CBT Yuk untuk ' + (j.name || j.email) + ':\\n\\nBuka: ' + location.origin + '/masuk\\nKetuk "Saya guru / admin", lalu isi:\\nEmail: ' + j.email + '\\nPassword: ' + j.password + '\\n\\nSetelah masuk, password bisa diganti di Pengaturan → Password saya.';
+        document.getElementById('pwWa').href = 'https://wa.me/?text=' + encodeURIComponent(pwTxt);
+        dPw.showModal();
+      }
+      document.querySelectorAll('[data-close-pw]').forEach((b) => b.addEventListener('click', () => dPw.close()));
+      dPw.addEventListener('close', () => softReload());
+      document.getElementById('pwCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(pwTxt); toast('Tersalin.', 'ok'); } catch (_) { toast('Gagal menyalin; catat manual.', 'err'); } });
+      async function makePw(uid) {
+        const r = await fetch('/api/users/' + uid + '/password', { method: 'POST', credentials: 'same-origin' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { toast(j.error || 'Gagal membuat password.', 'err'); return false; }
+        showPw(j); return true;
+      }
       document.getElementById('invBtn').addEventListener('click', () => inv.showModal());
       document.getElementById('invX').addEventListener('click', () => inv.close());
       document.getElementById('finv').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const d = Object.fromEntries(new FormData(e.target));
+        const d = Object.fromEntries(new FormData(e.target)); const mkpw = !!d.mkpw; delete d.mkpw;
         const r = await fetch('/api/users', { method:'POST', credentials:'same-origin',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         if (r.ok) {
           inv.close(); toast('Undangan dibuat untuk ' + d.email + '.', 'ok');
+          const nu = await r.json().catch(() => ({}));
+          if (mkpw && nu.id) { await makePw(nu.id); return; }
           if (await ask('Kirim info cara masuk ke ' + (d.name || d.email) + ' lewat WhatsApp?', 'Kirim ke WA'))
             window.open('https://wa.me/?text=' + encodeURIComponent('Halo ' + (d.name || '') + ', Anda diundang ke CBT Yuk sekolah kami.\\n\\n1. Buka ' + location.origin + '/masuk\\n2. Ketuk "Saya guru / admin" lalu masuk dengan Google memakai email ' + d.email + '\\n\\nSampai jumpa di sana!'), '_blank');
           softReload();
@@ -2903,6 +3383,10 @@ pages.get("/app/users", async (c) => {
         const b = e.target.closest('[data-action]'); if (!b) return;
         const uid = b.closest('[data-uid]').dataset.uid;
         const action = b.dataset.action;
+        if (action === 'password') {
+          if (!(await ask('Buat password baru untuk ' + b.dataset.name + '? Password lama (kalau ada) tidak berlaku lagi. Login Google tetap bisa dipakai.', 'Buat password'))) return;
+          await makePw(uid); return;
+        }
         if (action === 'delete') {
           if (!(await ask('Hapus staf ini?'))) return;
           const r = await fetch('/api/users/' + uid, { method:'DELETE', credentials:'same-origin' });
@@ -3259,10 +3743,12 @@ pages.get("/app/exams/:id/live", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const ex = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) =>
-    tx`select title from exams where id = ${examId}`,
+    tx`select title, hemat from exams where id = ${examId}`,
   );
   if ((ex as unknown as unknown[]).length === 0) return c.notFound();
   const title = (ex[0] as { title: string }).title;
+  // Mode hemat: layar Pantau memuat ulang lebih jarang.
+  const pollMs = (ex[0] as { hemat: unknown }).hemat ? 20000 : 8000, chatMs = (ex[0] as { hemat: unknown }).hemat ? 30000 : 12000;
   // Ikon aksi (Lucide).
   const IC = {
     chat: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>`, plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>`, play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>`, unlock: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.5-2"/></svg>`, send: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`, reset: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>`,
@@ -3377,7 +3863,7 @@ pages.get("/app/exams/:id/live", async (c) => {
           tick();
         } catch (x) { toast(x.message, 'err'); }
       });
-      tick(); setInterval(() => { if (document.visibilityState === "visible") tick(); }, 8000);
+      tick(); setInterval(() => { if (document.visibilityState === "visible") tick(); }, ${pollMs});
 
       // Chat
       const chatDlg = document.getElementById('chatDlg'), chatBox2 = document.getElementById('chatBox2'), chatInput2 = document.getElementById('chatInput2');
@@ -3404,7 +3890,7 @@ pages.get("/app/exams/:id/live", async (c) => {
           if (activeSid && chatDlg.open) await loadChat();
         } catch (_) {}
       }
-      pollChats(); setInterval(() => { if (document.visibilityState === "visible") pollChats(); }, 12000);
+      pollChats(); setInterval(() => { if (document.visibilityState === "visible") pollChats(); }, ${chatMs});
     </script>
   `, { role: sess.role }));
 });
@@ -3536,10 +4022,11 @@ pages.get("/app/questions", async (c) => {
   if (!sess) return c.redirect("/");
   const sql = connectDb(c.env);
   const [qs, cats] = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => Promise.all([
-    tx`select q.id, q.type, q.content - 'image' - 'audio' - 'html' as content, q.content ? 'image' as has_image,
+    tx`select q.id, q.type, q.content - 'image' - 'audio' - 'html' - 'option_images' as content,
+                    q.content ? 'image' as has_image, q.content ? 'option_images' as has_opt_img,
                     q.points, q.category_id, k.answer_key
              from questions q left join question_keys k on k.question_id = q.id
-             order by q.created_at desc limit 1000`,
+             order by q.created_at desc limit 5000`,
     tx`select id, name from categories order by name`,
   ]));
   const data = JSON.stringify({ qs, cats, canDelete: sess.role !== "proctor" }).replace(/</g, "\\u003c");
@@ -3600,11 +4087,17 @@ pages.get("/app/questions", async (c) => {
           <p class="err" id="edWarn" hidden></p>
           <label>Tipe soal</label>
           <div class="seg" id="seg"></div>
-          <label for="eText">Pertanyaan</label>
-          <textarea id="eText" rows="4" placeholder="Tulis pertanyaan. Rumus matematika ditulis di antara tanda $, mis. $\\frac{1}{2}$"></textarea>
+          <div class="qlab"><label for="eText">Pertanyaan</label>
+            <div class="fmtbar" role="toolbar" aria-label="Format teks"><button type="button" data-w="**" title="Tebal (Ctrl+B)"><b>B</b></button><button type="button" data-w="*" title="Miring (Ctrl+I)"><i>I</i></button><button type="button" data-w="__" title="Garis bawah (Ctrl+U)"><u>U</u></button></div></div>
+          <textarea id="eText" dir="auto" rows="4" placeholder="Tulis pertanyaan. Rumus matematika ditulis di antara tanda $, mis. $\\frac{1}{2}$"></textarea>
+          <div class="qprev" id="eTextPrev" hidden><span>Tampilan untuk siswa:</span><div></div></div>
           <div class="imgrow">
             <label class="btn" style="margin:0">Tambah gambar<input type="file" id="eImg" accept="image/*" hidden></label>
             <img id="eImgPrev" alt="" hidden><button type="button" class="danger" id="eImgDel" hidden>Hapus gambar</button>
+          </div>
+          <div id="eAfterBox" hidden>
+            <label for="eTextAfter">Kalimat soal setelah gambar <span class="muted">(opsional)</span></label>
+            <textarea id="eTextAfter" dir="auto" rows="2" placeholder="mis. Diagram/grafik di atas adalah jenis …"></textarea>
           </div>
           <div id="eBody"></div>
           <div class="grid" style="margin-top:4px">
@@ -3612,7 +4105,7 @@ pages.get("/app/questions", async (c) => {
             <div><label for="eCat">Kategori / mapel</label><input id="eCat" list="catList" placeholder="mis. Matematika"><datalist id="catList"></datalist></div>
           </div>
         </div>
-        <div class="sheet-foot"><button type="button" id="edCancel">Batal</button><span class="spacer"></span><button type="submit" class="primary" id="edSave">Simpan soal</button></div>
+        <div class="sheet-foot"><button type="button" id="edCancel">Batal</button><span class="spacer"></span><button type="submit" id="edNext" title="Simpan, lalu langsung tulis soal berikutnya">Simpan &amp; soal berikutnya</button><button type="submit" class="primary" id="edSave">Simpan soal</button></div>
       </form>
     </dialog>
 
@@ -3711,7 +4204,20 @@ Jawaban: B
       .seg button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
       .imgrow { display:flex; gap: 10px; align-items:center; margin-top: 8px; flex-wrap: wrap; }
       .imgrow img { max-height: 80px; border-radius: 10px; border: 1px solid var(--line); }
-      .orow { display:grid; grid-template-columns: 40px 1fr 40px; gap: 8px; align-items:center; margin: 8px 0; }
+      .qc .qthumb { display:block; max-width: 260px; max-height: 160px; margin: 4px 0 8px; border-radius: 8px; border: 1px solid var(--line); background:#fff; }
+      .qc .othumb { display:block; max-width: 140px; max-height: 90px; margin-top: 4px; border-radius: 6px; border: 1px solid var(--line); background:#fff; }
+      /* Arah teks editor ditentukan dari seluruh isi, bukan per baris: "1) رُسُلٌ" di soal berbahasa Indonesia tetap bernomor di kiri. */
+      #eText, #eTextAfter { unicode-bidi: isolate; }
+      .qlab { display:flex; align-items:flex-end; justify-content:space-between; gap: 8px; }
+      .fmtbar { display:flex; gap: 4px; margin-bottom: 4px; }
+      .qprev { margin-top: 6px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface); }
+      .qprev > span { display:block; font-size: 12px; color: var(--mut); margin-bottom: 2px; } .qprev > div { unicode-bidi: plaintext; }
+      .fmtbar button { min-height: 34px; min-width: 38px; padding: 0 10px; font-size: 15px; }
+      .orow { display:grid; grid-template-columns: 40px 1fr 40px 40px; gap: 8px; align-items:center; margin: 8px 0; }
+      .orow .oib { width: 40px; height: 40px; display:grid; place-items:center; border-radius: 10px; border: 1px solid var(--line); cursor:pointer; margin:0; background: var(--surface); color: var(--mut); }
+      .orow .oiw { grid-column: 2 / -1; display:flex; align-items:center; gap: 10px; flex-wrap: wrap; }
+      .orow .oiw[hidden] { display:none; }
+      .orow .oip { max-width: 180px; max-height: 120px; border-radius: 8px; border: 1px solid var(--line); background:#fff; }
       .orow .mark { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); display:grid; place-items:center; font-weight: 800; cursor:pointer; background: var(--surface); padding: 0; min-height: 0; }
       .orow .mark[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
       .orow.pgk .mark { border-radius: 10px; }
@@ -3725,7 +4231,7 @@ Jawaban: B
     </style>
     <script>
       const D = ${data};
-      const TYPES = [['pg','Pilihan ganda'],['pgk_centang','PG kompleks'],['benar_salah','Benar / Salah'],['pgk_kategori','B/S tabel'],['isian','Isian singkat'],['uraian','Uraian'],['menjodohkan','Menjodohkan']];
+      const TYPES = [['pg','Pilihan ganda'],['pgk_centang','PG kompleks'],['benar_salah','Benar / Salah'],['pgk_kategori','Tabel kategori (B/S, Sesuai/Tidak)'],['isian','Isian singkat'],['uraian','Uraian'],['menjodohkan','Menjodohkan']];
       const TL = Object.fromEntries(TYPES.concat([['simulasi','Simulasi'],['dinamis_hitung','Hitung dinamis']]));
       const CAT = Object.fromEntries(D.cats.map((c) => [c.id, c.name]));
       const L = 'ABCDEF';
@@ -3796,10 +4302,13 @@ Jawaban: B
 
       function keyView(q) {
         const k = q.answer_key || {}, o = q.content.options || [];
-        if (q.type === 'pg' || q.type === 'benar_salah') return '<ul>' + o.map((x, j) => '<li class="' + (k.index === j ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
-        if (q.type === 'pgk_centang') return '<ul>' + o.map((x, j) => '<li class="' + ((k.correct || []).includes(j) ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
+        // Gambar pilihan: dari isi soal (bank publik) atau dimuat terpisah (bank sendiri, daftar tidak membawa data gambar).
+        const oimg = (j) => { const d = q.content.option_images && q.content.option_images[j]; const src = d ? d : q.has_opt_img ? '/api/questions/' + q.id + '/img?o=' + j : '';
+          return src && /^(data:image[/]|[/]api[/])/.test(src) ? '<img class="othumb" loading="lazy" alt="" src="' + esc(src) + '" onerror="this.remove()">' : ''; };
+        if (q.type === 'pg' || q.type === 'benar_salah') return '<ul>' + o.map((x, j) => '<li class="' + (k.index === j ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + oimg(j) + '</span></li>').join('') + '</ul>';
+        if (q.type === 'pgk_centang') return '<ul>' + o.map((x, j) => '<li class="' + ((k.correct || []).includes(j) ? 'ok' : '') + '"><b>' + L[j] + '.</b><span>' + fmtText(x) + oimg(j) + '</span></li>').join('') + '</ul>';
         if (q.type === 'isian') return '<ul><li class="ok"><b>✓</b><span>' + esc((k.accepted || []).join(' / ')) + '</span></li></ul>';
-        if (q.type === 'pgk_kategori') return '<ul>' + (q.content.statements || []).map((x, j) => '<li class="ok"><b>' + ((k.values || [])[j] === 0 ? 'B' : 'S') + '</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
+        if (q.type === 'pgk_kategori') return '<ul>' + (q.content.statements || []).map((x, j) => '<li class="ok"><b>' + esc(((q.content.cats || ['B', 'S'])[(k.values || [])[j] === 0 ? 0 : 1]) || '') + '</b><span>' + fmtText(x) + '</span></li>').join('') + '</ul>';
         if (q.type === 'menjodohkan') return '<ul>' + (k.pairs || []).map(([a, b]) => '<li><b>' + (a + 1) + '.</b><span>' + fmtText(q.content.left[a]) + ' → ' + fmtText(q.content.right[b]) + '</span></li>').join('') + '</ul>';
         if (q.type === 'uraian') return '<p class="hint">Dinilai manual oleh guru.</p>';
         return '';
@@ -3821,10 +4330,10 @@ Jawaban: B
         $('qsum').innerHTML = (v.length !== D.qs.length ? v.length + ' dari ' + D.qs.length + ' soal tampil' : D.qs.length + ' soal') +
           ' · <b class="ptot">Total ' + String(tot).replace('.', ',') + ' poin</b>';
         $('qlist').innerHTML = v.length ? v.map((q) =>
-          '<article class="qc' + (picked.has(q.id) ? ' on' : '') + '"><div class="qc-top">' + (D.canDelete ? '<input type="checkbox" class="qpk" data-pk="' + q.id + '" aria-label="Pilih soal"' + (picked.has(q.id) ? ' checked' : '') + '>' : '') + '<span class="tpill">' + esc(TL[q.type] || q.type) + '</span><span class="muted">' + String(+q.points).replace('.', ',') + ' poin' + (q.category_id && CAT[q.category_id] ? ' · ' + esc(CAT[q.category_id]) : '') + (q.has_image ? ' · bergambar' : '') + '</span><span class="sp"></span>' +
+          '<article class="qc' + (picked.has(q.id) ? ' on' : '') + '"><div class="qc-top">' + (D.canDelete ? '<input type="checkbox" class="qpk" data-pk="' + q.id + '" aria-label="Pilih soal"' + (picked.has(q.id) ? ' checked' : '') + '>' : '') + '<span class="tpill">' + esc(TL[q.type] || q.type) + '</span><span class="muted">' + String(+q.points).replace('.', ',') + ' poin' + (q.category_id && CAT[q.category_id] ? ' · ' + esc(CAT[q.category_id]) : '') + (q.has_image || q.has_opt_img ? ' · bergambar' : '') + '</span><span class="sp"></span>' +
           (TYPES.some(([k]) => k === q.type) ? '<button type="button" data-ed="' + q.id + '">Edit</button>' : '') +
           (D.canDelete ? '<button type="button" class="danger" data-del="' + q.id + '">Hapus</button>' : '') + '</div>' +
-          '<p>' + fmtText(q.content.text || '(tanpa teks)') + '</p>' + keyView(q) + '</article>').join('')
+          '<p>' + fmtText(q.content.text || '(tanpa teks)') + '</p>' + (q.has_image ? '<img class="qthumb" loading="lazy" alt="Gambar soal" src="/api/questions/' + q.id + '/img">' : '') + (q.content.text_after ? '<p>' + fmtText(q.content.text_after) + '</p>' : '') + keyView(q) + '</article>').join('')
           : '<div class="empty-q">' + (D.qs.length ? 'Tidak ada soal yang cocok.' : '<b>Bank soal masih kosong.</b><br>Mulai dengan <b>+ Tulis soal</b> atau <b>Upload soal</b> (Word, PDF, Excel).') + '</div>';
         shown = v.map((q) => q.id); bar();
         math($('qlist'));
@@ -3930,28 +4439,72 @@ Jawaban: B
       });
 
       // ===== Editor =====
-      const ed = $('ed'); let cur = null; let img = undefined;
+      const ed = $('ed'); let cur = null; let img = undefined; let addedN = 0;
+      // Setelah "Simpan & soal berikutnya", daftar soal diperbarui saat editor ditutup.
+      ed.addEventListener('close', () => { if (addedN) { addedN = 0; softReload(); } });
       function seg(type) {
         $('seg').innerHTML = TYPES.map(([k, v]) => '<button type="button" data-t="' + k + '" aria-pressed="' + (k === type) + '">' + v + '</button>').join('');
       }
-      function optRows(opts, marks, multi) {
-        return '<label>Pilihan jawaban <span class="muted">(ketuk huruf untuk menandai yang benar)</span></label><div id="opts">' +
-          opts.map((o, j) => '<div class="orow' + (multi ? ' pgk' : '') + '"><button type="button" class="mark" aria-pressed="' + marks.includes(j) + '" aria-label="Tandai benar">' + L[j] + '</button><input value="' + esc(o) + '" placeholder="Pilihan ' + L[j] + '"><button type="button" class="rm" aria-label="Hapus pilihan">✕</button></div>').join('') +
+      function optRows(opts, marks, multi, imgs) {
+        imgs = imgs || [];
+        return '<label>Pilihan jawaban <span class="muted">(ketuk huruf untuk menandai yang benar; tombol gambar di kanan untuk pilihan bergambar)</span></label><div id="opts">' +
+          opts.map((o, j) => '<div class="orow' + (multi ? ' pgk' : '') + '"><button type="button" class="mark" aria-pressed="' + marks.includes(j) + '" aria-label="Tandai benar">' + L[j] + '</button><input value="' + esc(o) + '" placeholder="Pilihan ' + L[j] + (imgs[j] ? ' (boleh kosong)' : '') + '">' +
+            '<label class="oib" title="Gambar untuk pilihan ' + L[j] + '" aria-label="Gambar untuk pilihan ' + L[j] + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><input type="file" accept="image/*" hidden></label><button type="button" class="rm" aria-label="Hapus pilihan">✕</button>' +
+            '<div class="oiw"' + (imgs[j] ? '' : ' hidden') + '><img class="oip" alt="Gambar pilihan ' + L[j] + '" src="' + (imgs[j] ? esc(imgs[j]) : '') + '"><button type="button" class="oid">Hapus gambar</button></div></div>').join('') +
           '</div>' + (opts.length < 6 ? '<button type="button" id="addOpt" style="margin-top:4px">+ Tambah pilihan</button>' : '');
       }
-      const srow = (t, v) => '<div class="srow"><input value="' + esc(t) + '" placeholder="Pernyataan"><div class="seg bs2"><button type="button" data-b="0" aria-pressed="' + (v === 0) + '">B</button><button type="button" data-b="1" aria-pressed="' + (v === 1) + '">S</button></div><button type="button" class="rm" aria-label="Hapus">✕</button></div>';
+      // Gambar pilihan diperkecil di browser (maks. 640 px) supaya ringan untuk HP siswa.
+      function shrinkImg(file, max = 640, limit = 280000) {
+        return new Promise((ok, no) => {
+          const rd = new FileReader();
+          rd.onerror = () => no(new Error('Gagal membaca gambar.'));
+          rd.onload = () => {
+            const im = new Image();
+            im.onerror = () => no(new Error('File bukan gambar.'));
+            im.onload = () => {
+              // Foto HP (1–5 MB) diperkecil sampai muat batas server: turunkan kualitas JPEG, lalu ukurannya bila perlu.
+              let sc = Math.min(1, max / Math.max(im.width, im.height)), d = '';
+              for (let t = 0; t < 6; t++, sc *= 0.8) {
+                const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.width * sc)); cv.height = Math.max(1, Math.round(im.height * sc));
+                const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+                d = cv.toDataURL('image/png');
+                for (const q of [0.85, 0.7, 0.55]) { if (d.length <= limit) break; d = cv.toDataURL('image/jpeg', q); }
+                if (d.length <= limit) break;
+              }
+              ok(d);
+            };
+            im.src = rd.result;
+          };
+          rd.readAsDataURL(file);
+        });
+      }
+      document.addEventListener('change', async (e) => { if (e.target.id !== 'eCats') return;
+        const sel = e.target;
+        if (sel.value === '__own') {
+          const prev = sel.dataset.prev || 'Benar / Salah';
+          const v = await askText('Tulis dua label, pisahkan dengan garis miring /', 'mis. Denotatif / Konotatif');
+          const parts = (v || '').split('/').map((x) => x.trim()).filter(Boolean);
+          if (parts.length !== 2) { if (v) toast('Isi tepat dua label, mis. Denotatif / Konotatif', 'err'); sel.value = prev; return; }
+          const val = parts.map((x) => x.slice(0, 30)).join(' / ');
+          if (![...sel.options].some((o) => o.value === val)) { const o = document.createElement('option'); o.textContent = val; o.value = val; sel.insertBefore(o, sel.querySelector('[value="__own"]')); }
+          sel.value = val;
+        }
+        sel.dataset.prev = sel.value; const L = catL(); document.querySelectorAll('#sts .bs2').forEach((g) => { g.children[0].textContent = L[0]; g.children[1].textContent = L[1]; }); });
+      const catL = () => { const e = $('eCats'); return e ? e.value.split(' / ') : ['Benar', 'Salah']; };
+      const srow = (t, v, L) => { L = L || catL(); return '<div class="srow"><input value="' + esc(t) + '" placeholder="Pernyataan"><div class="seg bs2"><button type="button" data-b="0" aria-pressed="' + (v === 0) + '">' + esc(L[0]) + '</button><button type="button" data-b="1" aria-pressed="' + (v === 1) + '">' + esc(L[1]) + '</button></div><button type="button" class="rm" aria-label="Hapus">✕</button></div>'; };
       function body(type, k, ct) {
         const b = $('eBody'); k = k || {}; ct = ct || {};
-        if (type === 'pg') b.innerHTML = optRows(ct.options || ['', '', '', ''], typeof k.index === 'number' ? [k.index] : [], false);
-        else if (type === 'pgk_centang') b.innerHTML = optRows(ct.options || ['', '', '', ''], k.correct || [], true);
+        if (type === 'pg') b.innerHTML = optRows(ct.options || ['', '', '', ''], typeof k.index === 'number' ? [k.index] : [], false, ct.option_images);
+        else if (type === 'pgk_centang') b.innerHTML = optRows(ct.options || ['', '', '', ''], k.correct || [], true, ct.option_images);
         else if (type === 'benar_salah') b.innerHTML = '<label>Jawaban benar</label><div class="seg" id="bs"><button type="button" data-v="1" aria-pressed="' + (k.index !== 1) + '">Benar</button><button type="button" data-v="0" aria-pressed="' + (k.index === 1) + '">Salah</button></div>';
         else if (type === 'isian') b.innerHTML = '<label for="eAcc">Jawaban yang diterima</label><input id="eAcc" value="' + esc((k.accepted || []).join(' | ')) + '" placeholder="mis. Surabaya | Kota Surabaya"><p class="hint">Pisahkan dengan | bila ada beberapa jawaban benar. Huruf besar/kecil tidak berpengaruh.</p>';
         else if (type === 'uraian') b.innerHTML = '<label for="eRub">Pedoman penilaian <span class="muted">(opsional)</span></label><textarea id="eRub" rows="3" placeholder="Poin penting yang harus ada di jawaban">' + esc(cur && cur.rubric || '') + '</textarea>';
         else if (type === 'pgk_kategori') {
           const st = ct.statements || ['', '', ''], vs = k.values || [];
           const cs = (ct.cats || ['Benar', 'Salah']).join(' / ');
-          b.innerHTML = '<label for="eCats">Pilihan kategori</label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-            '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0)).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
+          b.innerHTML = '<label for="eCats">Label pilihan <span class="muted">(mis. Sesuai / Tidak sesuai)</span></label><select id="eCats">' + ['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Denotatif / Konotatif', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat'].concat(['Benar / Salah', 'Sesuai / Tidak sesuai', 'Fakta / Opini', 'Ya / Tidak', 'Setuju / Tidak setuju', 'Tepat / Tidak tepat', 'Denotatif / Konotatif'].includes(cs) ? [] : [cs]).map((x) => '<option' + (x === cs ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '<option value="__own">✎ Tulis sendiri…</option></select>' +
+            '<label for="eAon">Cara memberi nilai</label><select id="eAon"><option value="">Poin sebagian: tiap pernyataan benar mendapat bagian poin</option><option value="1"' + (k.all_or_nothing ? ' selected' : '') + '>Semua harus benar (gaya TKA): salah satu salah = 0 poin</option></select>' +
+            '<label>Pernyataan <span class="muted">(tombol kiri = kategori pertama, kanan = kedua)</span></label><div id="sts">' + st.map((t, j) => srow(t, vs[j] ?? 0, cs.split(' / '))).join('') + '</div><button type="button" id="addSt" style="margin-top:4px">+ Tambah pernyataan</button>';
         }
         else if (type === 'menjodohkan') {
           const L2 = ct.left || ['', '', ''], pairs = k.pairs || [];
@@ -3967,6 +4520,7 @@ Jawaban: B
           const rows = [...document.querySelectorAll('#opts .orow')];
           ct.options = rows.map((r) => r.querySelector('input').value.trim());
           ct.marks = rows.map((r, j) => r.querySelector('.mark').getAttribute('aria-pressed') === 'true' ? j : -1).filter((j) => j >= 0);
+          ct.option_images = rows.map((r) => r.querySelector('.oiw').hidden ? '' : r.querySelector('.oip').getAttribute('src') || '');
         }
         if (type === 'menjodohkan') {
           const rows = [...document.querySelectorAll('#prs .mrow')].map((r) => [...r.querySelectorAll('input')].map((x) => x.value.trim()));
@@ -3981,9 +4535,11 @@ Jawaban: B
           else t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'));
         } else if (t.id === 'addOpt' || (t.classList.contains('rm') && t.closest('.orow'))) {
           const c = collect(type);
-          if (t.id === 'addOpt') c.options.push('');
-          else { const j = [...document.querySelectorAll('#opts .orow')].indexOf(t.closest('.orow')); if (c.options.length <= 2) return; c.options.splice(j, 1); c.marks = c.marks.filter((m) => m !== j).map((m) => m > j ? m - 1 : m); }
-          $('eBody').innerHTML = optRows(c.options, c.marks, type === 'pgk_centang');
+          if (t.id === 'addOpt') { c.options.push(''); c.option_images.push(''); }
+          else { const j = [...document.querySelectorAll('#opts .orow')].indexOf(t.closest('.orow')); if (c.options.length <= 2) return; c.options.splice(j, 1); c.option_images.splice(j, 1); c.marks = c.marks.filter((m) => m !== j).map((m) => m > j ? m - 1 : m); }
+          $('eBody').innerHTML = optRows(c.options, c.marks, type === 'pgk_centang', c.option_images);
+        } else if (t.classList.contains('oid')) {
+          const w = t.closest('.oiw'); w.hidden = true; w.querySelector('.oip').removeAttribute('src');
         } else if (t.id === 'addSt') {
           $('sts').insertAdjacentHTML('beforeend', srow('', 0));
         } else if (t.dataset.b !== undefined) {
@@ -4002,14 +4558,50 @@ Jawaban: B
         const t = e.target.dataset.t; if (!t) return;
         const prevType = $('seg').querySelector('[aria-pressed="true"]').dataset.t, prev = collect(prevType);
         seg(t);
-        const keep = (t === 'pg' || t === 'pgk_centang') && prev.options ? { options: prev.options } : {};
+        const keep = (t === 'pg' || t === 'pgk_centang') && prev.options ? { options: prev.options, option_images: prev.option_images } : {};
         body(t, {}, keep);
       });
-      function showImg(src) { const p = $('eImgPrev'); p.hidden = !src; $('eImgDel').hidden = !src; if (src) p.src = src; }
-      $('eImg').addEventListener('change', (e) => {
+      $('eBody').addEventListener('change', async (e) => {
+        const inp = e.target; if (!inp.closest || !inp.closest('.oib')) return;
+        const f = inp.files[0]; inp.value = ''; if (!f) return;
+        try {
+          const d = await shrinkImg(f);
+          const w = inp.closest('.orow').querySelector('.oiw'); w.querySelector('.oip').src = d; w.hidden = false;
+        } catch (x) { alert(x.message); }
+      });
+      // Tombol B / I / U (dan Ctrl+B/I/U): bungkus teks terpilih dengan **tebal**, *miring*, __garis bawah__.
+      let lastTa = $('eText');
+      ['eText', 'eTextAfter'].forEach((id) => $(id).addEventListener('focus', (e) => { lastTa = e.target; }));
+      // Pratinjau muncul bila teks memakai format (tebal/miring/garis bawah, pangkat, pecahan, rumus).
+      function drawPrev() {
+        const v = $('eText').value, box = $('eTextPrev');
+        box.hidden = !/\\*|__|~|\\^|\\d\\/\\d|\\$/.test(v);
+        if (!box.hidden) { const d = box.querySelector('div'); d.innerHTML = fmtText(v); if (window.renderMathInElement) renderMathInElement(d, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); }
+      }
+      $('eText').addEventListener('input', drawPrev);
+      function wrapSel(ta, w) {
+        const a = ta.selectionStart, z = ta.selectionEnd, v = ta.value, sel = v.slice(a, z);
+        // Sudah terbungkus -> lepas (tombol bisa dipakai bolak-balik).
+        if (sel && v.slice(a - w.length, a) === w && v.slice(z, z + w.length) === w && !(w === '*' && v.slice(a - 2, a) === '**')) {
+          ta.value = v.slice(0, a - w.length) + sel + v.slice(z + w.length); ta.setSelectionRange(a - w.length, z - w.length);
+        } else {
+          const lead = sel.match(/^\\s*/)[0], tail = sel.match(/\\s*$/)[0], core = sel.trim();
+          ta.value = v.slice(0, a) + lead + w + core + w + tail + v.slice(z);
+          const s0 = a + lead.length + w.length; ta.setSelectionRange(s0, s0 + core.length);
+        }
+        ta.focus(); ta.dispatchEvent(new Event('input'));
+      }
+      document.querySelector('.fmtbar').addEventListener('mousedown', (e) => e.preventDefault());
+      document.querySelector('.fmtbar').addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (b) wrapSel(lastTa, b.dataset.w); });
+      ['eText', 'eTextAfter'].forEach((id) => $(id).addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase(), w = { b: '**', i: '*', u: '__' }[k];
+        if (w) { e.preventDefault(); wrapSel(e.target, w); }
+      }));
+      function showImg(src) { const p = $('eImgPrev'); p.hidden = !src; $('eImgDel').hidden = !src; if (src) p.src = src; $('eAfterBox').hidden = !src; }
+      $('eImg').addEventListener('change', async (e) => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        if (f.size > 290000) { alert('Gambar terlalu besar. Maksimal sekitar 290 KB.'); return; }
-        const rd = new FileReader(); rd.onload = () => { img = rd.result; showImg(img); }; rd.readAsDataURL(f);
+        // Gambar soal diperkecil otomatis (sisi terpanjang maks. 1200 px, < 380 KB) — dulu file > 290 KB ditolak.
+        try { img = await shrinkImg(f, 1200, 380000); showImg(img); } catch (x) { alert(x.message); }
       });
       $('eImgDel').onclick = () => { img = ''; showImg(''); };
       async function openEd(id) {
@@ -4022,8 +4614,9 @@ Jawaban: B
           if (q.live_exams) { $('edWarn').textContent = 'Soal ini dipakai ' + q.live_exams + ' ujian yang sedang dibuka/terjadwal. Perubahan langsung berlaku di ujian tersebut.'; $('edWarn').hidden = false; }
         }
         $('edTitle').textContent = id ? 'Edit soal' : 'Tulis soal';
+        $('edNext').hidden = !!id; $('edSave').disabled = false; $('edNext').disabled = false;
         seg(q.type); body(q.type, q.answer_key, q.content);
-        $('eText').value = q.content.text || ''; $('ePts').value = +q.points || 1;
+        $('eText').value = q.content.text || ''; drawPrev(); $('eTextAfter').value = q.content.text_after || ''; $('ePts').value = +q.points || 1;
         $('eCat').value = q.category_id && CAT[q.category_id] ? CAT[q.category_id] : (!id && catSel && CAT[catSel] ? CAT[catSel] : '');
         showImg(q.content.image || '');
         ed.showModal(); $('eText').focus();
@@ -4049,11 +4642,16 @@ Jawaban: B
       $('ef').addEventListener('submit', async (e) => {
         e.preventDefault();
         const type = $('seg').querySelector('[aria-pressed="true"]').dataset.t, c = collect(type);
-        const b = { type, text: $('eText').value.trim(), points: +$('ePts').value || 1 };
+        const keepIndent = (v) => v.replace(/^(?:[ \\t]*\\n)+/, '').trimEnd();
+        const b = { type, text: keepIndent($('eText').value), points: +$('ePts').value || 1 };
+        // Kalimat sesudah gambar hanya berarti bila ada gambar; tanpa gambar digabung ke pertanyaan.
+        const after = keepIndent($('eTextAfter').value);
+        if (!$('eAfterBox').hidden) b.text_after = after; else { b.text_after = ''; if (after) b.text = (b.text ? b.text + '\\n' : '') + after; }
         if (img !== undefined) b.image = img;
         if (type === 'pg' || type === 'pgk_centang') {
-          const keep = c.options.map((o, j) => [o, j]).filter(([o]) => o);
+          const keep = c.options.map((o, j) => [o, j]).filter(([o, j]) => o || c.option_images[j]);
           b.options = keep.map(([o]) => o);
+          b.option_images = keep.map(([, j]) => c.option_images[j] || '');
           const idx = c.marks.map((m) => keep.findIndex(([, j]) => j === m)).filter((m) => m >= 0);
           if (type === 'pg') b.correct = idx[0]; else b.correct_indexes = idx;
           if (!idx.length) { alert('Tandai jawaban yang benar (ketuk huruf di kiri pilihan).'); return; }
@@ -4064,16 +4662,29 @@ Jawaban: B
         if (type === 'pgk_kategori') {
           const rows = [...document.querySelectorAll('#sts .srow')].map((r) => [r.querySelector('input').value.trim(), r.querySelector('[aria-pressed="true"]').dataset.b === '0']).filter(([t]) => t);
           b.statements = rows.map((r) => r[0]); b.values = rows.map((r) => r[1]); b.cats = $('eCats').value.split(' / ');
+          b.all_or_nothing = $('eAon').value === '1';
         }
         if (type === 'menjodohkan') { const rows = c.left.map((l, j) => [l, c.right[j]]).filter(([l, r]) => l && r); b.left = rows.map((r) => r[0]); b.right = rows.map((r) => r[1]); }
-        const btn = $('edSave'); btn.disabled = true;
+        const next = e.submitter && e.submitter.id === 'edNext';
+        const btn = $('edSave'); btn.disabled = true; $('edNext').disabled = true;
         try {
           b.category_id = await catId($('eCat').value);
           const r = await fetch(cur ? '/api/questions/' + cur.id : '/api/questions', { method: cur ? 'PATCH' : 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-          softReload();
-        } catch (x) { alert('Gagal menyimpan: ' + x.message); btn.disabled = false; }
+          if (next) {
+            // Kosongkan isi, pertahankan tipe, kategori, dan poin supaya guru langsung lanjut mengetik.
+            addedN++; img = undefined; showImg('');
+            $('eText').value = ''; $('eTextAfter').value = ''; drawPrev();
+            body(type, {}, {});
+            $('edTitle').textContent = 'Tulis soal ke-' + (addedN + 1);
+            btn.disabled = false; $('edNext').disabled = false;
+            toast('Soal tersimpan (' + addedN + '). Lanjut soal berikutnya.', 'ok');
+            $('ed').querySelector('.sheet-body').scrollTop = 0; $('eText').focus();
+            return;
+          }
+          addedN = 0; softReload();
+        } catch (x) { alert('Gagal menyimpan: ' + x.message); btn.disabled = false; $('edNext').disabled = false; }
       });
 
       // ===== Upload Excel =====
@@ -4132,12 +4743,22 @@ ${DOC_PARSER_JS}
         } catch (x) { $('upPrev').innerHTML = ''; alert('Gagal membaca file: ' + x.message); }
       });
       $('upGo').onclick = async () => {
-        $('upGo').disabled = true;
+        const go = $('upGo'), label = go.textContent; go.disabled = true; go.textContent = 'Menyimpan ' + rows.length + ' soal…';
         const cn = $('upCat').value.trim();
-        const r = await fetch('/api/questions/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: rows.map((q) => cn ? { ...q, category_name: cn } : q) }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) { alert('Gagal: ' + (j.error || r.status)); $('upGo').disabled = false; return; }
+        // Batas waktu 90 detik: koneksi putus tidak boleh membuat tombol macet selamanya.
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 90000);
+        let r, j;
+        try {
+          r = await fetch('/api/questions/bulk', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: rows.map((q) => cn ? { ...q, category_name: cn } : q) }), signal: ac.signal });
+          j = await r.json().catch(() => ({}));
+        } catch (x) {
+          go.disabled = false; go.textContent = label;
+          alert(x.name === 'AbortError' ? 'Penyimpanan terlalu lama. Periksa koneksi internet, lalu coba lagi.' : 'Koneksi terputus saat menyimpan. Periksa internet, lalu coba lagi.');
+          return;
+        } finally { clearTimeout(tm); }
+        if (!r.ok) { alert('Gagal: ' + (j.error || r.status)); go.disabled = false; go.textContent = label; return; }
         alert(j.ok + ' soal tersimpan' + (cn ? ' di kategori "' + cn + '"' : ' di "Tanpa kategori"') + '.' + (j.fail && j.fail.length ? '\\n' + j.fail.length + ' gagal: ' + j.fail.slice(0, 5).map((x) => 'baris ' + x.row + ' (' + x.error + ')').join(', ') : ''));
+        up.close(); go.disabled = false; go.textContent = label;
         softReload();
       };
     </script>
@@ -4146,6 +4767,75 @@ ${DOC_PARSER_JS}
 
 
 // Satu pintu untuk masuk atau mendaftar: dua kartu, tiga pilihan jelas.
+pages.get("/app/password", async (c) => {
+  const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.redirect("/masuk");
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) =>
+    tx`select password_hash is not null as has_pw from users where id = ${sess.uid}`);
+  const has = !!(r[0] as { has_pw?: boolean } | undefined)?.has_pw;
+  return c.html(base("Password saya", `
+    <a class="crumb" href="/app/settings">‹ Pengaturan</a>
+    <div class="page-head"><div><h1>Password saya</h1><p>${has ? "Ganti password untuk masuk dengan email + password." : "Buat password supaya bisa masuk dengan email + password, tanpa akun Google."} Email: <b>${esc(sess.email)}</b></p></div></div>
+    <form class="card" id="fme" style="max-width:480px">
+      ${has ? `<label for="cur">Password lama</label><input id="cur" name="current" type="password" required autocomplete="current-password">` : ""}
+      <label for="nw">Password baru <span class="muted">(minimal 8 karakter)</span></label><input id="nw" name="next" type="password" required minlength="8" autocomplete="new-password">
+      <label for="nw2">Ulangi password baru</label><input id="nw2" type="password" required minlength="8" autocomplete="new-password">
+      <p class="err" id="meErr" role="alert" hidden></p>
+      <button class="primary" type="submit" style="margin-top:12px">${has ? "Ganti password" : "Buat password"}</button>
+    </form>
+    <script>
+      document.getElementById('fme').addEventListener('submit', async (e) => {
+        e.preventDefault(); const err = document.getElementById('meErr'); err.hidden = true;
+        const d = Object.fromEntries(new FormData(e.target));
+        if (d.next !== document.getElementById('nw2').value) { err.textContent = 'Ulangi password baru belum sama.'; err.hidden = false; return; }
+        const r = await fetch('/api/me/password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { err.textContent = j.error || 'Gagal (' + r.status + ').'; err.hidden = false; return; }
+        e.target.reset(); toast('Password tersimpan. Sekarang bisa masuk dengan email + password.', 'ok'); setTimeout(() => softReload(), 600);
+      });
+    </script>
+  `, { role: sess.role }));
+});
+
+// ===== Latihan TKA SD: terbuka tanpa login, dinilai di browser (tidak menulis ke database) =====
+pages.get("/latihan", (c) => c.html(base("Latihan TKA SD", `
+    <style>
+      .lt-top { display:flex; justify-content:space-between; align-items:center; padding: 20px 0; gap: 12px; flex-wrap: wrap; }
+      .lt-hero { text-align:center; padding: 18px 16px 26px; margin: 0 0 18px; border-radius: 24px; color: #fff;
+        background: radial-gradient(120% 140% at 0% 0%, #F59E0B 0%, #EA580C 35%, #DB2777 70%, #7C3AED 100%); }
+      .lt-hero h1 { font-size: clamp(28px, 6vw, 42px); letter-spacing: -.02em; margin: 6px 0 8px; color: #fff; }
+      .lt-hero p { max-width: 560px; margin: 0 auto; opacity: .95; } .lt-pill { display:inline-block; background: rgba(255,255,255,.22); padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+      .lt-facts { display:flex; gap: 8px; justify-content:center; flex-wrap: wrap; margin-top: 14px; } .lt-facts span { background: rgba(255,255,255,.18); border-radius: 12px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; }
+      .lt-m { max-width: 860px; margin: 0 auto 22px; } .lt-m h2 { display:flex; align-items:center; gap: 10px; margin: 0 0 2px; font-size: 21px; }
+      .lt-m h2 i { font-style: normal; width: 40px; height: 40px; border-radius: 12px; display:grid; place-items:center; font-size: 20px; background: color-mix(in srgb, var(--c) 14%, transparent); }
+      .lt-m .s { color: var(--mut); margin: 0 0 10px 50px; font-size: 14px; }
+      .lt-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+      .lt-card { display:flex; flex-direction:column; gap: 6px; padding: 18px; margin: 0; border-top: 5px solid var(--c); text-decoration: none; color: var(--fg); transition: transform .15s, box-shadow .15s; }
+      .lt-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--c) 60%, transparent); }
+      .lt-card b { font-size: 18px; } .lt-card .m { color: var(--mut); font-size: 14px; margin: 0; }
+      .lt-card .go { margin-top: 8px; display:flex; align-items:center; justify-content:center; min-height: 46px; border-radius: 12px; background: var(--c); color: #fff; font-weight: 700; }
+      .lt-card .st { font-size: 12.5px; font-weight: 700; color: var(--c); min-height: 1em; }
+      .lt-info { max-width: 860px; margin: 8px auto 0; font-size: 13.5px; color: var(--mut); }
+      .lt-guru { max-width: 860px; margin: 18px auto 40px; padding: 16px 18px; display:flex; gap: 12px; align-items:center; flex-wrap: wrap; justify-content: space-between; }
+    </style>
+    <div class="lt-top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/masuk">Masuk guru / siswa</a></div>
+    <div class="lt-hero"><span class="lt-pill">Gratis · tanpa daftar</span><h1>Latihan TKA SD</h1><p>Simulasi Tes Kemampuan Akademik berbasis komputer. Nilai dan pembahasan setiap soal langsung keluar.</p>
+      <div class="lt-facts"><span>30 soal</span><span>75 menit</span><span>PG · PG Kompleks · Kategori</span><span>Bergambar</span></div></div>
+    ${MAPEL.map((m) => `<section class="lt-m" style="--c:${m.color}"><h2><i>${m.icon}</i>${esc(m.name)}</h2><p class="s">${esc(m.sub)}</p><div class="lt-grid">${m.pakets.map((p, i) => `<a class="card lt-card" href="/latihan/${esc(p.id)}" data-id="${esc(p.id)}"><span class="st"></span><b>Paket ${i + 1}</b><p class="m">${p.qs.length} soal · ${p.minutes} menit</p><span class="go">Mulai latihan</span></a>`).join("")}</div></section>`).join("")}
+    <p class="lt-info">Soal disusun mengikuti kisi-kisi TKA SD (Keputusan Kepala BSKAP Nomor 47/H/AN/2025). Ini soal latihan, bukan soal resmi TKA.</p>
+    <div class="card lt-guru"><span><b>Bapak/Ibu guru?</b> Buat ujian dan latihan sendiri untuk kelas Anda dengan CBT Yuk, gratis.</span><a class="btn primary" href="/masuk">Coba CBT Yuk</a></div>
+    <script>document.querySelectorAll('.lt-card').forEach(function (a) { try { var s = JSON.parse(localStorage.getItem('latihan:' + a.dataset.id) || 'null'); if (!s) return;
+      var t = a.querySelector('.st'), g = a.querySelector('.go'); if (s.done) { t.textContent = '✓ Sudah dikerjakan'; g.textContent = 'Lihat nilai & pembahasan'; } else if (s.end) { t.textContent = '● Sedang dikerjakan'; g.textContent = 'Lanjutkan'; } } catch (_) {} });</script>
+  `, { nav: false })));
+
+pages.get("/latihan/:id", (c) => {
+  const p = paketById(c.req.param("id"));
+  if (!p) return c.redirect("/latihan");
+  if (p.id !== c.req.param("id")) return c.redirect(`/latihan/${p.id}`);
+  return c.html(latihanPage(p));
+});
+
 pages.get("/masuk", async (c) => {
   if (await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env)) return c.redirect("/app");
   return c.html(base("Masuk atau daftar", `
@@ -4170,6 +4860,8 @@ pages.get("/masuk", async (c) => {
       .mk .daftar h2, .mk .daftar p { color: #fff; } .mk .daftar .sub { color: rgba(255,255,255,.85); }
       .mk .daftar ul { margin: 0 0 8px; padding-left: 18px; color: rgba(255,255,255,.9); font-size: 14.5px; } .mk .daftar li { margin: 4px 0; }
       .mk .daftar .btn { background: #fff; color: #0F172A; border-color: #fff; min-height: 52px; margin-top: auto; }
+      .pwlogin { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+      .pwlogin summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: 14px; min-height: 44px; display:flex; align-items:center; }
     </style>
     <div class="mk-top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/demo">Cobain gratis</a></div>
     <div class="mk-head"><h1>Masuk atau daftar</h1><p>Pilih sesuai keperluan Anda.</p></div>
@@ -4181,14 +4873,39 @@ pages.get("/masuk", async (c) => {
           <span class="ot"><b>Saya siswa</b><span>Pakai username dan PIN dari guru</span></span><span class="go">›</span></a>
         <a class="opt-btn" href="/auth/google/start?mode=login"><span class="oi">${googleIcon}</span>
           <span class="ot"><b>Saya guru / admin</b><span>Masuk dengan akun Google</span></span><span class="go">›</span></a>
+        <p class="muted" style="margin:8px 0 0;font-size:13px;text-align:center"><a href="/auth/google/start?mode=login&amp;ganti=1">Pakai akun Google lain</a></p>
+        <details class="pwlogin" id="pwl"><summary>Guru tanpa akun Google? Masuk dengan email &amp; password</summary>
+          <form id="fpw">
+            <label for="pwEmail">Email</label><input id="pwEmail" name="email" type="email" required autocomplete="username" autocapitalize="none">
+            <label for="pwPass">Password</label><input id="pwPass" name="password" type="password" required autocomplete="current-password">
+            <button class="primary" type="submit" style="width:100%;margin-top:12px;min-height:48px">Masuk</button>
+            <p class="err" id="pwErr" role="alert" hidden></p>
+            <p class="muted" style="font-size:12.5px;margin:8px 0 0">Password dibuatkan oleh admin sekolah di menu <b>Guru &amp; admin</b>. Lupa password? Minta admin membuat yang baru.</p>
+          </form>
+        </details>
       </section>
       <section class="card daftar">
         <h2>Sekolah baru</h2>
-        <p class="sub">Daftarkan sekolah Anda dalam 1 menit, gratis selama masa uji coba.</p>
+        <p class="sub">Daftarkan sekolah Anda dalam 1 menit, lalu buat ujian pertama hari ini.</p>
         <ul><li>Akun Google Anda jadi admin sekolah</li><li>Tambah guru, siswa, dan soal kapan saja</li><li>Tanpa instal, jalan di HP dan komputer</li></ul>
         <a class="btn" href="/auth/google/start?mode=register">${googleIcon} Daftar dengan Google</a>
       </section>
     </div>
+    <script>
+      if (location.hash === '#password') document.getElementById('pwl').open = true;
+      document.getElementById('fpw').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = document.getElementById('pwErr'), btn = e.target.querySelector('button'); err.hidden = true; btn.disabled = true;
+        try {
+          const r = await fetch('/auth/login-password', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok) { location.href = j.redirect || '/app'; return; }
+          err.textContent = j.error || 'Gagal masuk (' + r.status + ').'; err.hidden = false;
+        } catch (_) { err.textContent = 'Koneksi terputus. Coba lagi.'; err.hidden = false; }
+        btn.disabled = false;
+      });
+    </script>
   `, { nav: false }));
 });
 

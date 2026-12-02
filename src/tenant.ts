@@ -10,7 +10,7 @@
 export const TENANT_TABLES = new Set([
   "users", "classes", "students", "pin_resets", "categories", "passages", "questions", "question_keys",
   "exam_groups", "exams", "exam_classes", "exam_questions", "exam_sessions", "answers", "violations",
-  "scores", "exam_messages", "audit_log", "shared_banks", "schools",
+  "scores", "exam_messages", "audit_log", "shared_banks", "schools", "reviews",
 ]);
 
 const RESERVED = new Set(["where", "join", "left", "right", "inner", "outer", "cross", "full", "on", "group", "order",

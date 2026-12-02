@@ -14,7 +14,8 @@ import {
 } from "./session";
 import { sendEmail, pinNotifyEmail } from "./email";
 import { checkOrLimit } from "./ratelimit";
-import { SHARED_CSS, LOGO, kindLabel, FEEDBACK_WA, UI_JS, FMT_JS } from "./ui";
+import { SHARED_CSS, LOGO, kindLabel, FEEDBACK_WA, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, brandHex } from "./ui";
+import { certPage, cleanCertStyle } from "./cert";
 import { createSession, finalizeSession } from "./scoring";
 import { tokenValid } from "./token";
 import { catchUp } from "./catchup";
@@ -55,9 +56,9 @@ export const student = new Hono<{ Bindings: Bindings }>();
 
 // ===== HTML helpers =====
 
-const page = (title: string, body: string) => `<!doctype html>
+const page = (title: string, body: string, head = ""): string => `<!doctype html>
 <html lang="id" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · CBT Yuk</title>
+<title>${title} · CBT Yuk</title>${head}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <meta name="theme-color" content="#F5F7FB">
@@ -79,6 +80,7 @@ ${FMT_JS}
   /* Opsi jawaban: bulatan LJK. Huruf dibuat dari counter, input asli tetap
      ada (aksesibel, keyboard), hanya disembunyikan secara visual. */
   .q { counter-reset: opt; }
+  .oimg { display:block; max-width:100%; max-height:200px; border-radius:6px; border:1px solid var(--bd); margin-top:6px; background:#fff; }
   .opt { position: relative; display:flex; gap: 14px; align-items:center; padding: 12px 14px; margin: 8px 0;
          border: 1.5px solid var(--line); border-radius: 14px; cursor:pointer; font-weight: 500; font-size: 16px; min-height: 56px;
          transition: border-color .15s, background .15s; }
@@ -391,6 +393,7 @@ student.get("/s/done/:sid", async (c) => {
       <dl class="who2"><div><dt>Nama</dt><dd>${esc(d.name)}</dd></div><div><dt>Kelas</dt><dd>${esc(d.class_name ?? "-")}</dd></div><div><dt>Ujian</dt><dd>${esc(d.title)}</dd></div></dl>
       <div class="sum"><div><b>${d.answered}/${d.total}</b><span class="muted">Terjawab</span></div><div><b>${lama}</b><span class="muted">Lama</span></div><div><b>${jam}</b><span class="muted">Selesai</span></div></div>
       <p class="note">Silakan tinggalkan ruangan dengan tertib atau tutup halaman ini. Terima kasih.</p>
+      ${d.show_score && d.final_score != null ? `<a class="btn" href="/s/cert/${esc(sid)}" style="width:100%;min-height:50px;margin-bottom:10px">🏅 Unduh sertifikat</a>` : ""}
       <a class="btn primary" href="/s" style="width:100%;min-height:50px">Kembali ke beranda</a>
     </div>
     <style>
@@ -405,6 +408,26 @@ student.get("/s/done/:sid", async (c) => {
       .done .note { background: #FEF3C7; color: #92400E; border-radius: 12px; padding: 10px 12px; font-size: 14px; text-align:left; }
     </style>
   `));
+});
+
+// Sertifikat hasil ujian untuk siswa: hanya sesi miliknya, sudah selesai, dan guru mengizinkan nilai ditampilkan.
+student.get("/s/cert/:sid", async (c) => {
+  const stu = await requireStudent(c.req.header("Cookie"), c.env.SESSION_SECRET);
+  if (!stu) return c.redirect("/s/login");
+  const sid = c.req.param("sid");
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: stu.sid, role: "student", userId: stu.uid }, (tx) => tx`
+    select e.title, e.kind, e.show_score, es.status, es.finished_at, sc.final_score, st.name, c.name as class_name,
+           (select name from schools where id = es.school_id) as school, (select color from schools where id = es.school_id) as color,
+           (select logo_key is not null from schools where id = es.school_id) as has_logo, (select cert_style from schools where id = es.school_id) as cert_style
+    from exam_sessions es join exams e on e.id = es.exam_id join students st on st.id = es.student_id
+    left join classes c on c.id = st.class_id left join scores sc on sc.session_id = es.id
+    where es.id = ${sid} and es.student_id = ${stu.uid}`);
+  const d = r[0] as undefined | { title: string; kind: string; show_score: boolean; status: string; finished_at: string | null; final_score: string | null; name: string; class_name: string | null;
+    school: string; color: string | null; has_logo: boolean | number; cert_style: unknown };
+  if (!d || !d.show_score || d.final_score == null || !["submitted", "expired"].includes(d.status)) return c.redirect(d ? `/s/done/${sid}` : "/s");
+  return c.html(certPage([{ name: d.name, className: d.class_name, title: d.title, kind: kindLabel(d.kind), score: +d.final_score, finishedAt: d.finished_at }],
+    { name: d.school, color: brandHex(d.color), hasLogo: !!d.has_logo }, cleanCertStyle(d.cert_style), { back: `/s/done/${sid}`, title: "Sertifikat " + d.name }));
 });
 
 // Riwayat ujian siswa: semua sesi yang pernah dibuka (submitted / expired / locked).
@@ -573,13 +596,14 @@ student.get("/s/history/:sid", async (c) => {
   }
   type Item = {
     id: string; type: string; points: string;
-    content: { text: string; options?: string[]; image?: string };
+    content: { text: string; options?: string[]; image?: string; option_images?: (string | null)[]; text_after?: string };
     answer_key: { index?: number; accepted?: string[]; manual?: boolean } | null;
     answer: { index?: number; text?: string; manual_score?: number } | null;
   };
   const items = (data.items as unknown as Item[]).map((q, i) => {
-    let body = `<p><b>Soal ${i + 1}</b> <span class="muted">(${q.points} pts, ${q.type})</span></p><p>${esc(q.content.text)}</p>`;
+    let body = `<p><b>Soal ${i + 1}</b> <span class="muted">(${q.points} pts, ${q.type})</span></p><p>${ltrLabels(keepSpaces(fracHtml(esc(q.content.text)))).replace(/\n/g, "<br>")}</p>`;
     if (q.content.image) body += `<img src="${esc(q.content.image)}" style="max-width:100%; max-height:260px; border-radius:8px; border:1px solid var(--bd); margin:8px 0">`;
+    if (q.content.text_after) body += `<p>${ltrLabels(keepSpaces(fracHtml(esc(q.content.text_after)))).replace(/\n/g, "<br>")}</p>`;
     if (q.type === "pg" || q.type === "benar_salah") {
       const correct = q.answer_key?.index;
       const picked = q.answer?.index;
@@ -588,7 +612,8 @@ student.get("/s/history/:sid", async (c) => {
         const style = isCorrect ? "background:#16a34a1a;border-color:#16a34a"
           : isPicked ? "background:#ef44441a;border-color:#ef4444" : "";
         const mark = isCorrect ? " ✓" : isPicked ? " ✗" : "";
-        return `<div class="opt" style="${style}">${esc(o)}${mark}</div>`;
+        const oi = q.content.option_images?.[k];
+        return `<div class="opt" style="${style}">${fracHtml(esc(o))}${oi && oi.startsWith("data:image/") ? `<img class="oimg" alt="" src="${esc(oi)}">` : ""}${mark}</div>`;
       }).join("");
     } else if (q.type === "isian") {
       const my = q.answer?.text ?? "(kosong)";
@@ -619,10 +644,10 @@ student.get("/s/login", (c) => c.html(page("Masuk siswa", `
   <section class="band" style="padding-bottom:72px">
     <div class="band-top"><span class="brand" id="secret" style="cursor:default;-webkit-user-select:none;user-select:none">${LOGO}</span></div>
     <script>
-      // Pintu masuk guru/admin tersembunyi: ketuk logo 5 kali dalam 3 detik.
+      // Pintu masuk guru/admin tersembunyi: ketuk logo 3 kali dalam 3 detik.
       (function () { let n = 0, t = 0; document.getElementById('secret').addEventListener('click', () => {
         const now = Date.now(); n = now - t < 3000 ? n + 1 : 1; t = n === 1 ? now : t;
-        if (n >= 5) location.href = '/masuk'; }); })();
+        if (n >= 3) location.href = '/masuk'; }); })();
     </script>
     <h1>Masuk siswa</h1>
     <p>Pakai username dan PIN yang diberikan guru.</p>
@@ -639,6 +664,9 @@ student.get("/s/login", (c) => c.html(page("Masuk siswa", `
     </div>
   </div>
   <script>
+    // QR di kartu login membuka /s/login?u=<username>: username terisi, siswa tinggal mengetik PIN.
+    { const u = new URLSearchParams(location.search).get('u');
+      if (u && /^[\\w.\\-@]{1,64}$/.test(u)) { document.getElementById('u').value = u; document.getElementById('p').focus(); } }
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = document.getElementById('err'); err.hidden = true;
@@ -654,10 +682,14 @@ student.get("/s/login", (c) => c.html(page("Masuk siswa", `
 `)));
 
 student.post("/s/login", async (c) => {
-  const rl = await checkOrLimit(c.env, c.req.raw.headers, "s_login", 10);
+  // Satu sekolah/lab biasanya keluar lewat SATU IP publik: 30–300 siswa login bersamaan harus lolos.
+  // Batas ketat ada per username (tebak PIN), ditambah kunci akun 15 menit setelah 5 PIN salah.
+  const rl = await checkOrLimit(c.env, c.req.raw.headers, "s_login", 300);
   if (rl) return rl;
   const body = await c.req.json().catch(() => null) as null | { username: string; pin: string };
   if (!body?.username || !body?.pin) return c.json({ error: "Isi username dan PIN." }, 400);
+  const rlu = await checkOrLimit(c.env, c.req.raw.headers, "s_login_u", 10, "u:" + String(body.username).trim().toLowerCase().slice(0, 64));
+  if (rlu) return rlu;
 
   // Tanpa kode sekolah: cari username di semua sekolah aktif, cocokkan PIN.
   const sql = connectDb(c.env);
@@ -684,7 +716,8 @@ student.post("/s/login", async (c) => {
     return c.json({ error: "Username atau PIN salah." }, 401);
   }
   const sid = u.school_id, uid = u.id;
-  await withTenant(sql, { schoolId: sid, role: "student", userId: uid }, (tx) =>
+  // Tulis hanya bila ada hitungan gagal / kunci yang perlu dibersihkan (hemat kuota tulis D1).
+  if (u.pin_failed_count || u.locked_until) await withTenant(sql, { schoolId: sid, role: "student", userId: uid }, (tx) =>
     tx`update students set pin_failed_count = 0, locked_until = null where id = ${uid}`);
 
   const session: StudentSession = {
@@ -988,7 +1021,7 @@ student.get("/s/take/:sid", async (c) => {
     const s = await tx`
       select es.id, es.status, es.deadline_at, es.question_order,
              es.violation_count, es.paused_at, es.lock_count,
-             e.title, e.anticheat_level, e.lock_after_violations,
+             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev, e.hemat,
              (select logo_key is not null from schools where id = es.school_id) as has_logo
       from exam_sessions es join exams e on e.id = es.exam_id
       where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
@@ -1028,7 +1061,8 @@ student.get("/s/take/:sid", async (c) => {
       const perm = perms[qid];
       let content = q.content;
       if (perm && q.content.options) {
-        content = { ...q.content, options: perm.map((k) => q.content.options![k]) };
+        const oi = (q.content as { option_images?: (string | null)[] }).option_images;
+        content = { ...q.content, options: perm.map((k) => q.content.options![k]), ...(oi ? { option_images: perm.map((k) => oi[k] ?? null) } : {}) };
       }
       return { id: qid, pos: i + 1, type: q.type, content, perm: perm ?? null, passage: q.passage ?? null };
     });
@@ -1053,6 +1087,8 @@ student.get("/s/take/:sid", async (c) => {
       has_logo: (sess as unknown as { has_logo: boolean }).has_logo,
       violations: sess.violation_count, locks: (sess as unknown as { lock_count: number }).lock_count,
       paused_at: (sess as unknown as { paused_at: string | null }).paused_at,
+      rev: Number((sess as unknown as { content_rev: number }).content_rev) || 0,
+      hemat: !!(sess as unknown as { hemat: unknown }).hemat,
     };
   });
   if (!data) return c.notFound();
@@ -1060,10 +1096,10 @@ student.get("/s/take/:sid", async (c) => {
   if ("locked" in data) return c.html(page(data.title!, lockedCard(data.title!, sessionId)));
 
   const payload = JSON.stringify({
-    sessionId, deadline: data.deadline,
+    sessionId, deadline: data.deadline, rev: data.rev,
     questions: data.questions, answers: data.answers, flags: data.flags,
     anticheat: data.anticheat, limit: data.limit, violations: data.violations, locks: data.locks,
-    paused_at: data.paused_at,
+    paused_at: data.paused_at, hemat: data.hemat,
   });
   return c.html(page(data.title!, `
     <div id="pauseOverlay" class="overlay" hidden>
@@ -1149,6 +1185,8 @@ student.get("/s/take/:sid", async (c) => {
       // Markdown ringan: **bold**, *italic*, \`code\`, newline <br>.
       // Math $...$ dan $$...$$ dilewati, lalu dirender ulang oleh KaTeX.
       const mdRender = (s) => window.fmtText(s);
+      // Gambar pada pilihan jawaban (opsional), sejajar dengan options.
+      const optImg = (q, k) => { const u = q.content.option_images && q.content.option_images[k]; return u && /^data:image[/]/.test(u) ? '<img class="oimg" alt="Gambar pilihan ' + 'ABCDEF'[k] + '" src="' + u + '">' : ''; };
       function renderMath(el) {
         if (window.renderMathInElement) renderMathInElement(el, {
           delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],
@@ -1161,6 +1199,11 @@ student.get("/s/take/:sid", async (c) => {
         if (typeof a.text === 'string' && a.text.trim() !== '') return true;
         if (Array.isArray(a.selected) && a.selected.length > 0) return true;
         if (Array.isArray(a.pairs) && a.pairs.length > 0) return true;
+        // B/S tabel: dianggap terjawab bila semua pernyataan sudah dipilih (yang masih abu-abu = ada yang terlewat).
+        if (Array.isArray(a.cats)) {
+          const q = Q.find((x) => x.id === qid), n = q && q.content && Array.isArray(q.content.statements) ? q.content.statements.length : a.cats.length;
+          return n > 0 && a.cats.length >= n && a.cats.slice(0, n).every((v) => v === 0 || v === 1);
+        }
         return false;
       }
       function render() {
@@ -1182,6 +1225,7 @@ student.get("/s/take/:sid", async (c) => {
           img.style.cssText = 'max-width:100%; max-height:300px; border-radius:8px; border:1px solid var(--bd); margin:8px 0';
           el.appendChild(img);
         }
+        if (q.content.text_after) { const ta = document.createElement('p'); ta.innerHTML = mdRender(q.content.text_after); el.appendChild(ta); }
         if (q.content.audio) {
           const au = document.createElement('audio');
           au.src = q.content.audio; au.controls = true;
@@ -1221,7 +1265,7 @@ student.get("/s/take/:sid", async (c) => {
             const checked = A[q.id] && A[q.id].index === k ? 'checked' : '';
             const row = document.createElement('label'); row.className = 'opt';
             const label = o;
-            row.innerHTML = '<input type="radio" name="'+q.id+'" value="'+k+'" '+checked+'><span>' + mdRender(label) + '</span>';
+            row.innerHTML = '<input type="radio" name="'+q.id+'" value="'+k+'" '+checked+'><span>' + mdRender(label) + optImg(q, k) + '</span>';
             row.querySelector('input').addEventListener('change', () => save(q.id, { index: k }));
             el.appendChild(row);
           });
@@ -1286,7 +1330,7 @@ student.get("/s/take/:sid", async (c) => {
           q.content.options.forEach((o, k) => {
             const row = document.createElement('label'); row.className = 'opt';
             const checked = sel.includes(k) ? 'checked' : '';
-            row.innerHTML = '<input type="checkbox" value="'+k+'" '+checked+'><span>' + mdRender(o) + '</span>';
+            row.innerHTML = '<input type="checkbox" value="'+k+'" '+checked+'><span>' + mdRender(o) + optImg(q, k) + '</span>';
             row.querySelector('input').addEventListener('change', (ev) => {
               const cur = (A[q.id] && A[q.id].selected) ? A[q.id].selected.slice() : [];
               if (ev.target.checked) { if (!cur.includes(k)) cur.push(k); }
@@ -1381,7 +1425,8 @@ student.get("/s/take/:sid", async (c) => {
       // Jawaban dikirim berkelompok (tiap ~4 detik, saat pindah halaman, dan sebelum kumpul)
       // supaya database tidak dihubungi setiap ketukan.
       let flushing = null, flushT = 0;
-      function scheduleFlush() { clearTimeout(flushT); flushT = setTimeout(flushQueue, 4000); }
+      // Mode hemat: kirim paling cepat tiap 45 detik (timer tidak diulang setiap ketukan); jawaban tetap aman di HP.
+      function scheduleFlush() { if (D.hemat) { if (!flushT) flushT = setTimeout(() => { flushT = 0; flushQueue(); }, 45000); return; } clearTimeout(flushT); flushT = setTimeout(flushQueue, 4000); }
       async function flushQueue() {
         if (flushing) return flushing;
         const m = queueGet(), items = Object.values(m);
@@ -1610,7 +1655,7 @@ student.get("/s/take/:sid", async (c) => {
       setInterval(() => { if (!document.getElementById('chat').hidden) pollChat(); }, 8000); pollChat();
       let staffMsgs = -1;
 
-      // Heartbeat 20 dtk: status online, cek jeda, dan apakah ada pesan baru dari pengawas.
+      // Heartbeat 30 dtk: status online, cek jeda, dan apakah ada pesan baru dari pengawas.
       function applyPause() {
         document.getElementById('pauseOverlay').hidden = !isPaused;
       }
@@ -1620,10 +1665,25 @@ student.get("/s/take/:sid", async (c) => {
           const r = await fetch('/s/take/' + D.sessionId + '/ping', { method:'POST', credentials:'same-origin' });
           if (r.ok) { const j = await r.json().catch(() => ({}));
             if (typeof j.staff_msgs === 'number') { if (staffMsgs >= 0 && j.staff_msgs > staffMsgs) { if (document.getElementById('chat').hidden) chatBadge.hidden = false; pollChat(); } staffMsgs = j.staff_msgs; }
+            if (typeof j.rev === 'number' && typeof D.rev === 'number' && j.rev !== D.rev) refreshQuestions();
             if (typeof j.paused === 'boolean' && j.paused !== isPaused) { isPaused = j.paused; applyPause(); if (!isPaused && j.deadline) { D.deadline = j.deadline; dl = new Date(D.deadline).getTime(); } }
           }
         } catch(_) {}
-        setTimeout(heartbeat, 20000);
+        setTimeout(heartbeat, D.hemat ? 100000 : 30000);
+      }
+      // Guru memperbaiki soal saat ujian berjalan: ambil soal terbaru di belakang layar dan tampilkan ulang
+      // (tanpa memuat ulang halaman, supaya tidak keluar layar penuh). Jawaban yang sudah dipilih tetap.
+      async function refreshQuestions() {
+        try {
+          const r = await fetch(location.pathname, { credentials: 'same-origin', cache: 'no-store' });
+          if (!r.ok || r.redirected) return;
+          const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+          const nd = JSON.parse(doc.getElementById('data').textContent);
+          const byId = new Map(nd.questions.map((q) => [q.id, q]));
+          Q.forEach((q, k) => { const n = byId.get(q.id); if (n) Q[k] = n; });
+          D.rev = nd.rev; render();
+          toast('Soal diperbarui oleh guru. Jawabanmu tetap tersimpan.', 'info');
+        } catch (_) {}
       }
       heartbeat();
 
@@ -1731,7 +1791,10 @@ async function saveAnswers(c: Context<{ Bindings: Bindings }>, list: AnswerIn[])
       const rows = items.map(([qid, ans]) => ({ session_id: sessionId, question_id: qid, school_id: stu.sid, answer: ans, updated_at: at }));
       await atomic(tx, [(q) => q`insert into answers ${q(rows, "session_id", "question_id", "school_id", "answer", "updated_at")}
         on conflict (session_id, question_id)
-        do update set answer = json_patch(coalesce(answers.answer, '{}'), excluded.answer), updated_at = excluded.updated_at`]);
+        do update set answer = json_patch(coalesce(answers.answer, '{}'), excluded.answer), updated_at = excluded.updated_at`,
+        // Jumlah soal berjawaban untuk layar pantau (dihitung sekali di sini, bukan tiap 8 detik per guru yang memantau).
+        (q) => q`update exam_sessions set answered_count = (select count(*) from answers a where a.session_id = ${sessionId} and a.answer is not null)
+                 where id = ${sessionId}`]);
       return items.length;
     }
     for (const [qid, ans] of items) {
@@ -1740,6 +1803,8 @@ async function saveAnswers(c: Context<{ Bindings: Bindings }>, list: AnswerIn[])
          on conflict (session_id, question_id)
          do update set answer = coalesce(answers.answer, '{}'::jsonb) || ${ans as unknown as string}, updated_at = now()`;
     }
+    await tx`update exam_sessions set answered_count = (select count(*) from answers a where a.session_id = ${sessionId} and a.answer is not null)
+             where id = ${sessionId}`;
     return items.length;
   });
   return c.json({ ok: true, saved });
@@ -1793,15 +1858,20 @@ student.post("/s/take/:sid/ping", async (c) => {
   if (!stu) return c.json({ error: "unauthorized" }, 401);
   const sessionId = c.req.param("sid");
   const sql = connectDb(c.env);
-  const r = await withTenant(sql, { schoolId: stu.sid, role: "student", userId: stu.uid }, (tx) =>
-    tx`update exam_sessions set last_seen_at = now()
-       where id = ${sessionId} and student_id = ${stu.uid}
-       returning paused_at, deadline_at,
-         cast((select count(*) from exam_messages m where m.session_id = exam_sessions.id and m.from_role = 'staff') as integer) as staff_msgs`,
-  );
-  if (r.length === 0) return c.json({ ok: true });
-  const row = r[0] as { paused_at: string | null; deadline_at: string; staff_msgs: number };
-  return c.json({ ok: true, paused: !!row.paused_at, deadline: row.deadline_at, staff_msgs: row.staff_msgs });
+  // Baca status dulu; last_seen_at ditulis paling sering sekali per ~55 detik (cukup untuk "online" = sinyal 2 menit terakhir).
+  // Dulu setiap ping (tiap 20 dtk) menulis ke database: penyumbang terbesar kuota tulis D1 saat ujian.
+  const row = await withTenant(sql, { schoolId: stu.sid, role: "student", userId: stu.uid }, async (tx) => {
+    const r = await tx`select es.last_seen_at, es.paused_at, es.deadline_at, (select content_rev from exams where id = es.exam_id) as rev,
+         cast((select count(*) from exam_messages m where m.session_id = es.id and m.from_role = 'staff') as integer) as staff_msgs
+       from exam_sessions es where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
+    if (r.length === 0) return null;
+    const x = r[0] as { last_seen_at: string | Date | null; paused_at: string | null; deadline_at: string; staff_msgs: number; rev: number };
+    const seen = x.last_seen_at ? new Date(x.last_seen_at).getTime() : 0;
+    if (!(Date.now() - seen < 55_000)) await tx`update exam_sessions set last_seen_at = now() where id = ${sessionId} and student_id = ${stu.uid}`;
+    return x;
+  });
+  if (!row) return c.json({ ok: true });
+  return c.json({ ok: true, paused: !!row.paused_at, deadline: row.deadline_at, staff_msgs: row.staff_msgs, rev: Number(row.rev) || 0 });
 });
 
 // Anti-cheat: catat pelanggaran, naikkan counter, lock sesi bila mencapai
@@ -1905,3 +1975,206 @@ student.post("/s/take/:sid/submit", async (c) => {
   if ("error" in result) return c.json(result, 400);
   return c.json(result);
 });
+
+// ===== Latihan TKA SD (publik, tanpa login): tampilan sama dengan ujian CBT, dinilai di browser =====
+export function latihanPage(p: { id: string; title: string; sub?: string; minutes: number; stims: Record<string, string>; qs: unknown[] }): string {
+  const data = JSON.stringify(p).replace(/</g, "\\u003c");
+  // SEO per paket: judul, deskripsi, canonical, dan data terstruktur Quiz.
+  const name = p.title.replace(/ · /g, " "), mapel = /matematika/.test(p.id) ? "Matematika" : "Bahasa Indonesia";
+  const url = `https://cbt-yuk.web.id/latihan/${p.id}`;
+  const desc = `Latihan TKA SD ${mapel} ${p.title.split(" · ").pop()}: ${p.qs.length} soal, ${p.minutes} menit, sesuai kisi-kisi TKA SD. Ada soal bergambar, PG kompleks, dan soal kategori. Nilai dan pembahasan tiap soal keluar setelah selesai.`;
+  const e = (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const head = `
+<meta name="description" content="${e(desc)}"><link rel="canonical" href="${url}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CBT Yuk"><meta property="og:locale" content="id_ID">
+<meta property="og:title" content="${e(name)}"><meta property="og:description" content="${e(desc)}"><meta property="og:url" content="${url}">
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "Quiz", name, url, description: desc, inLanguage: "id",
+    educationalLevel: "Kelas 6 SD", about: { "@type": "Thing", name: mapel }, assesses: `TKA SD ${mapel}`, numberOfQuestions: p.qs.length, timeRequired: `PT${p.minutes}M`,
+    isAccessibleForFree: true, provider: { "@type": "Organization", name: "CBT Yuk", url: "https://cbt-yuk.web.id/" } }).replace(/</g, "\\u003c")}</script>`;
+  return page(`Latihan ${esc(name)}`, `
+    <style>
+      .lt-stim { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; max-height: 46vh; overflow: auto; }
+      .lt-stim p { font-size: 15.5px !important; margin: 6px 0; } .lt-tt { font-weight: 800; }
+      .lt-fig { margin: 8px 0; text-align: center; } .lt-fig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+      .lt-fig svg { width: 100%; max-width: 420px; height: auto; color: var(--fg); }
+      .lt-tag { font-size: 12.5px; color: var(--mut); font-weight: 600; }
+      .lt-res { text-align: center; } .lt-big { font-size: 64px; font-weight: 800; color: var(--brand); line-height: 1; margin: 6px 0; }
+      .lt-elem { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; text-align: left; }
+      .lt-elem div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+      .lt-bar { height: 6px; background: var(--line); border-radius: 9px; margin-top: 6px; overflow: hidden; } .lt-bar i { display:block; height: 100%; background: var(--brand); }
+      .lt-ok { color: #15803D; font-weight: 800; } .lt-no { color: #B91C1C; font-weight: 800; }
+      .lt-why { background: var(--soft); border-left: 4px solid var(--brand); padding: 10px 12px; border-radius: 0 12px 12px 0; margin-top: 10px; font-size: 15px; }
+      .lt-key { list-style: none; padding: 0; margin: 8px 0; } .lt-key li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; font-size: 15px; }
+      .lt-key li.k { border-color: #16A34A; background: #F0FDF4; } .lt-key li.w { border-color: #DC2626; background: #FEF2F2; }
+      :root[data-theme="dark"] .lt-key li.k { background: #0F2A1A; } :root[data-theme="dark"] .lt-key li.w { background: #2A1212; }
+      .lt-acts { display:flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+      .lt-acts .btn, .lt-acts button { min-height: 48px; }
+    </style>
+    <div id="gate" class="gate">
+      <div class="card">
+        <div class="warn-ic" style="background:var(--soft);color:var(--brand)">✎</div>
+        <h2>${esc(p.title)}</h2>
+        <p class="sub">${p.qs.length} soal · ${p.minutes} menit. Seperti TKA berbasis komputer: pilihan ganda, pilihan ganda kompleks, dan soal kategori. Nilai dan pembahasan keluar setelah selesai.</p>
+        <button class="primary" type="button" id="gateBtn" style="width:100%;min-height:52px">Mulai (layar penuh)</button>
+        <p style="margin:10px 0 0"><a href="/latihan">‹ Pilih paket lain</a></p>
+      </div>
+    </div>
+    <dialog id="finish">
+      <h2 style="margin:0 0 4px">Selesai mengerjakan?</h2>
+      <p class="muted" id="finNote" style="margin:0"></p>
+      <div class="sum"><div><b id="finA">0</b><span class="muted">Dijawab</span></div><div><b id="finF">0</b><span class="muted">Ragu-ragu</span></div><div><b id="finU">0</b><span class="muted">Belum</span></div></div>
+      <div id="finJump"></div>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" id="finBack">Periksa lagi</button>
+        <button type="button" class="primary" id="finGo">Selesai &amp; lihat nilai</button>
+      </div>
+    </dialog>
+    <header class="exam-head" id="head">
+      <div class="eh-row">
+        <h1>${esc(p.title)}</h1>
+        <span class="timer" id="t" aria-live="off">--:--</span>
+      </div>
+      <div class="eh-row">
+        <button type="button" id="gridBtn" class="eh-btn" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+          <span>Daftar soal</span><b id="progTxt">0/0</b>
+        </button>
+        <span class="eh-note"></span>
+        <button type="button" id="exitBtn" class="eh-btn" onclick="location.href='/latihan'">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Keluar</span>
+        </button>
+        <button type="button" id="doneBtn" class="eh-btn done">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Selesai</span>
+        </button>
+      </div>
+      <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+    </header>
+    <dialog id="grid" class="qsheet" aria-labelledby="gridH">
+      <div class="qs-head"><h2 id="gridH">Daftar soal</h2><button type="button" id="gridX" aria-label="Tutup">✕</button></div>
+      <div class="nav" id="nav" aria-label="Nomor soal"></div>
+      <div class="legend" aria-hidden="true"><span><i class="a"></i>Dijawab</span><span><i class="f"></i>Ragu-ragu</span><span><i></i>Belum dijawab</span></div>
+    </dialog>
+    <div id="qbox"></div>
+    <p class="muted" id="saveNote" style="margin-top:18px">Latihan ini tidak perlu login. Jawaban tersimpan di perangkat ini saja.</p>
+    <div class="exam-foot" id="foot"><div class="in">
+      <button id="prev" aria-label="Soal sebelumnya">‹ Sebelumnya</button>
+      <span class="spacer"></span>
+      <button id="ragu" class="ragu" aria-pressed="false">Ragu-ragu</button>
+      <span class="spacer"></span>
+      <button id="next" class="primary">Berikutnya ›</button>
+    </div></div>
+    <script type="application/json" id="lt-data">${data}</script>
+    <script>
+    (function () {
+      const P = JSON.parse(document.getElementById('lt-data').textContent), Q = P.qs, KEY = 'latihan:' + P.id;
+      const $ = (id) => document.getElementById(id);
+      const H = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+      const F = (s) => window.fmtText ? window.fmtText(s) : H(s);
+      const L = 'ABCDE';
+      let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) {}
+      const fresh = () => ({ a: {}, f: {}, i: 0, end: 0, done: false });
+      if (!st || !st.a) st = fresh();
+      if (st.end && !st.done && st.end < Date.now()) st.done = true;
+      const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} };
+      const qbox = $('qbox'), nav = $('nav');
+      const answered = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
+        if (q.t === 'pg') return typeof a === 'number'; if (q.t === 'mcma') return a.length > 0; return q.stmts.every((_, j) => a[j] === 0 || a[j] === 1); };
+      const right = (k) => { const q = Q[k], a = st.a[k]; if (a == null) return false;
+        if (q.t === 'pg') return a === q.ans;
+        if (q.t === 'mcma') return a.length === q.ans.length && q.ans.every((x) => a.includes(x));
+        return q.ans.every((x, j) => a[j] === x); };
+      const math = (el) => { if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false }); };
+      const head = (q) => (q.stim ? '<div class="lt-stim">' + P.stims[q.stim] + '</div>' : '') + (q.fig || '');
+      function render() {
+        const k = st.i, q = Q[k];
+        const el = document.createElement('div'); el.className = 'q active' + (st.f[k] ? ' flagged' : '');
+        let h = head(q) + '<p><b>Soal ' + (k + 1) + ' / ' + Q.length + '</b> <span class="lt-tag">· ' + H(q.tag) + '</span>' + (st.f[k] ? '<span class="flagtag">Ragu-ragu</span>' : '') + '</p><p>' + F(q.q) + '</p>';
+        if (q.t === 'pg') h += q.opts.map((o, j) => '<label class="opt"><input type="radio" name="o" value="' + j + '"' + (st.a[k] === j ? ' checked' : '') + '><span>' + F(o) + '</span></label>').join('');
+        else if (q.t === 'mcma') { const n = (st.a[k] || []).length;
+          h += '<p class="qtip">☑ <b>Pilihan ganda kompleks:</b> pilih <b>semua</b> jawaban yang benar (bisa lebih dari satu). <span class="n" id="nsel">' + n + ' dipilih</span></p>' +
+            q.opts.map((o, j) => '<label class="opt"><input type="checkbox" value="' + j + '"' + ((st.a[k] || []).includes(j) ? ' checked' : '') + '><span>' + F(o) + '</span></label>').join(''); }
+        else { const cur = st.a[k] || [];
+          h += '<p class="qtip">⚖ <b>Tentukan ' + H(q.labels[0].toLowerCase()) + ' atau ' + H(q.labels[1].toLowerCase()) + '</b> untuk setiap pernyataan.</p><div class="bst">' +
+            q.stmts.map((s, j) => '<div class="bsr"><span class="bsn">' + (j + 1) + '</span><span class="bstx">' + F(s) + '</span><span class="bsbtns">' +
+              q.labels.map((c, v) => '<button type="button" class="' + (v === 0 ? 'yes' : 'no') + '" data-s="' + j + '" data-v="' + v + '" aria-pressed="' + (cur[j] === v) + '">' + H(c) + '</button>').join('') + '</span></div>').join('') + '</div>'; }
+        el.innerHTML = h; qbox.innerHTML = ''; qbox.appendChild(el);
+        el.addEventListener('change', () => {
+          if (q.t === 'pg') st.a[k] = +el.querySelector('input:checked').value;
+          else { st.a[k] = [...el.querySelectorAll('input:checked')].map((x) => +x.value).sort(); const n = $('nsel'); if (n) n.textContent = st.a[k].length + ' dipilih'; }
+          save(); chrome();
+        });
+        el.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return;
+          const a = (st.a[k] || q.stmts.map(() => null)).slice(); a[+b.dataset.s] = +b.dataset.v; st.a[k] = a; save();
+          b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); chrome(); });
+        math(el); chrome();
+      }
+      function chrome() {
+        const k = st.i, n = Q.filter((_, j) => answered(j)).length;
+        $('progTxt').textContent = n + '/' + Q.length; $('progBar').style.width = (n / Q.length * 100) + '%';
+        $('ragu').setAttribute('aria-pressed', String(!!st.f[k])); $('prev').disabled = k === 0;
+        $('next').textContent = k === Q.length - 1 ? 'Selesai' : 'Berikutnya ›';
+        nav.innerHTML = Q.map((_, j) => '<button type="button" data-k="' + j + '" class="' + [st.f[j] ? 'flag' : answered(j) ? 'ans' : '', j === k ? 'cur' : ''].join(' ').trim() + '">' + (j + 1) + '</button>').join('');
+      }
+      const go = (k) => { st.i = Math.max(0, Math.min(Q.length - 1, k)); save(); render(); scrollTo(0, 0); };
+      nav.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { $('grid').close(); go(+b.dataset.k); } });
+      $('gridBtn').onclick = () => $('grid').showModal(); $('gridX').onclick = () => $('grid').close();
+      $('prev').onclick = () => go(st.i - 1);
+      $('next').onclick = () => st.i < Q.length - 1 ? go(st.i + 1) : openFinish();
+      $('ragu').onclick = () => { st.f[st.i] = !st.f[st.i]; save(); render(); };
+      $('doneBtn').onclick = openFinish;
+      function openFinish() {
+        const un = Q.map((_, k) => k).filter((k) => !answered(k)), rg = Q.map((_, k) => k).filter((k) => st.f[k]);
+        $('finA').textContent = Q.length - un.length; $('finF').textContent = rg.length; $('finU').textContent = un.length;
+        $('finNote').textContent = un.length ? 'Masih ada ' + un.length + ' soal yang belum dijawab lengkap. Soal kosong dihitung salah.' : rg.length ? 'Semua sudah dijawab, tapi masih ada yang ragu-ragu.' : 'Semua soal sudah dijawab.';
+        const list = un.length ? un : rg;
+        $('finJump').innerHTML = list.length ? '<p class="muted" style="margin:4px 0 0;text-align:center">' + (un.length ? 'Belum dijawab' : 'Ragu-ragu') + ' (ketuk untuk membuka):</p><div class="jump">' + list.map((k) => '<button type="button" data-k="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '';
+        $('finish').showModal();
+      }
+      $('finJump').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { $('finish').close(); go(+b.dataset.k); } });
+      $('finBack').onclick = () => $('finish').close();
+      $('finGo').onclick = () => { $('finish').close(); finish(); };
+      let timer = 0;
+      function tick() {
+        const s = Math.max(0, Math.round((st.end - Date.now()) / 1000));
+        $('t').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); $('t').classList.toggle('warn', s < 300);
+        if (s === 0 && !st.done) { toast('Waktu habis. Jawabanmu dinilai sekarang.', 'info'); finish(); }
+      }
+      function group(q) { const g = q.tag.split(' · ')[0];
+        const c = g.charAt(0), m = { A: 'Pemahaman tekstual', B: 'Pemahaman inferensial', C: 'Evaluasi & apresiasi' };
+        return /^[ABC][.]/.test(g) ? m[c] : g; }
+      function finish() {
+        st.done = true; save(); clearInterval(timer);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        $('head').hidden = true; $('foot').hidden = true; $('saveNote').hidden = true; $('gate').hidden = true;
+        const ok = Q.filter((_, k) => right(k)).length, pct = Math.round(ok / Q.length * 100);
+        const el = {}; Q.forEach((q, k) => { const e = group(q); el[e] = el[e] || [0, 0]; el[e][1]++; if (right(k)) el[e][0]++; });
+        const msg = pct >= 85 ? 'Luar biasa! Pertahankan.' : pct >= 70 ? 'Bagus! Sedikit lagi sempurna.' : pct >= 50 ? 'Lumayan. Pelajari pembahasan soal yang salah.' : 'Jangan menyerah. Baca pembahasan lalu ulangi latihannya.';
+        const optList = (q, a) => '<ol class="lt-key">' + q.opts.map((o, j) => { const key = q.t === 'pg' ? j === q.ans : q.ans.includes(j), mine = q.t === 'pg' ? a === j : (a || []).includes(j);
+          return '<li class="' + (key ? 'k' : mine ? 'w' : '') + '"><b>' + L[j] + '.</b> ' + F(o) + (key ? ' <span class="lt-ok">✓ kunci</span>' : '') + (mine ? ' <i>(pilihanmu)</i>' : '') + '</li>'; }).join('') + '</ol>';
+        const katList = (q, a) => '<ol class="lt-key">' + q.stmts.map((s, j) => { const mine = (a || [])[j], ok = mine === q.ans[j];
+          return '<li class="' + (ok ? 'k' : 'w') + '">' + F(s) + '<br><small>Kunci: <b>' + H(q.labels[q.ans[j]]) + '</b> · Jawabanmu: <b>' + (mine == null ? '–' : H(q.labels[mine])) + '</b></small></li>'; }).join('') + '</ol>';
+        qbox.innerHTML = '<div class="q lt-res"><p class="lt-tag" style="margin:0">' + H(P.title) + '</p><div class="lt-big">' + pct + '</div><p style="margin:0">Benar <b>' + ok + '</b> dari ' + Q.length + ' soal. ' + msg + '</p>' +
+          '<div class="lt-elem">' + Object.entries(el).map(([e, [a, b]]) => '<div><b>' + H(e) + '</b><br>' + a + ' / ' + b + ' benar<div class="lt-bar"><i style="width:' + Math.round(a / b * 100) + '%"></i></div></div>').join('') + '</div>' +
+          '<div class="lt-acts"><button type="button" class="primary" id="again">Ulangi latihan</button><a class="btn" href="/latihan">Paket lain</a></div></div>' +
+          '<h2 style="margin:22px 0 10px">Pembahasan</h2>' +
+          Q.map((q, k) => '<div class="q"><p><b>Soal ' + (k + 1) + '</b> · ' + (right(k) ? '<span class="lt-ok">Benar ✓</span>' : '<span class="lt-no">' + (answered(k) ? 'Salah ✗' : 'Tidak dijawab') + '</span>') + ' <span class="lt-tag">· ' + H(q.tag) + '</span></p>' +
+            (q.stim ? '<details><summary>Lihat teks / gambar</summary>' + head(q) + '</details>' : (q.fig || '')) +
+            '<p>' + F(q.q) + '</p>' + (q.t === 'kat' ? katList(q, st.a[k]) : optList(q, st.a[k])) +
+            '<div class="lt-why"><b>Pembahasan</b><br>' + F(q.why) + '</div></div>').join('') +
+          '<div class="q" style="text-align:center"><b>Bapak/Ibu guru?</b> Buat latihan dan ujian sendiri untuk kelas Anda dengan CBT Yuk, gratis.<div class="lt-acts" style="margin-top:10px"><a class="btn primary" href="/masuk">Coba CBT Yuk</a></div></div>';
+        $('again').onclick = () => { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); };
+        math(qbox); scrollTo(0, 0);
+      }
+      function start() {
+        if (!st.end) { st.end = Date.now() + P.minutes * 60000; save(); }
+        $('gate').hidden = true;
+        const de = document.documentElement; if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+        render(); tick(); timer = setInterval(tick, 1000);
+      }
+      $('gateBtn').onclick = start;
+      if (st.done) finish();
+      else if (st.end) { $('gateBtn').textContent = 'Lanjutkan (layar penuh)'; }
+    })();
+    </script>
+  `, head);
+}
