@@ -297,7 +297,9 @@ const pageHtml = ({ path, name, desc, body, crumbs, jsonLd }) => {
 <div class="wrap">
 <header class="top"><a class="brand" href="/">${LOGO}</a><a class="btn" href="/masuk">Masuk</a></header>
 <nav class="crumbs" aria-label="Jejak">${crumbHtml}</nav>
+<main>
 ${body}
+</main>
 <footer class="foot"><a href="/">Beranda</a><a href="/fitur/">Fitur</a><a href="/panduan">Panduan</a><a href="/tentang">Tentang dan kontak</a></footer>
 </div>
 </body>
