@@ -1794,6 +1794,7 @@ Jawaban: B</pre>
         <label class="sw-row"><span><b>Acak pilihan jawaban</b><small>Huruf A–E berbeda tiap siswa</small></span><input type="checkbox" class="switch" name="shuffle_options" checked></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Siswa harus mengetik token yang tampil di layar Pantau (berganti tiap 15 menit), jadi tidak bisa mulai dari rumah</small></span><input type="checkbox" class="switch" name="use_token"></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b><small>Nilai muncul begitu siswa mengumpulkan</small></span><input type="checkbox" class="switch" name="show_score" checked></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar (ratusan siswa). Jawaban tetap tersimpan di HP dan dikirim berkelompok; status di layar Pantau diperbarui lebih jarang (± 2 menit). Pelanggaran tetap tercatat langsung.</small></span><input type="checkbox" class="switch" name="hemat"></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Setelah <input name="lock_after_violations" type="number" min="1" max="20" value="3" style="width:64px;min-height:36px;padding:4px 8px;display:inline-block"> kali keluar layar/pindah aplikasi, ujian terkunci dan siswa minta kode ke pengawas. Bila terulang setelah dibuka, jawaban dikumpulkan otomatis.</small></span><input type="checkbox" class="switch" id="acSw" checked></label>
         <input type="hidden" name="anticheat_level" value="warn">
         <details style="margin-top:12px"><summary>Pengaturan lanjutan</summary>
@@ -2006,7 +2007,7 @@ Jawaban: B</pre>
             title: f.title.value.trim(), kind: f.kind.value.trim(), duration_minutes: +f.duration_minutes.value,
             starts_at: when === 'sched' ? iso(f.starts_at.value) : null, ends_at: when === 'sched' ? iso(f.ends_at.value) : null,
             shuffle_questions: f.shuffle_questions.checked, shuffle_options: f.shuffle_options.checked,
-            use_token: f.use_token.checked, show_score: f.show_score.checked,
+            use_token: f.use_token.checked, show_score: f.show_score.checked, hemat: f.hemat.checked,
             anticheat_level: f.anticheat_level.value, lock_after_violations: f.lock_after_violations.value ? +f.lock_after_violations.value : null,
             questions_per_session: +f.questions_per_session.value || 0,
             scoring_config: pen > 0 ? { wrong_penalty: pen } : {},
@@ -2035,7 +2036,7 @@ pages.get("/app/exams/:id", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const data = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
-    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score from exams where id = ${examId}`;
+    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score, hemat from exams where id = ${examId}`;
     if (ex.length === 0) return null;
     const [bank, picked, classes, pickedClasses, scores, summary, needsManual] = await Promise.all([
       tx`select id, content - 'image' - 'audio' - 'option_images' - 'html' as content from questions order by created_at desc limit 5000`,
@@ -2070,7 +2071,7 @@ pages.get("/app/exams/:id", async (c) => {
   if (!data) return c.notFound();
 
   type Ex = { id: string; title: string; kind: string; duration_minutes: number; status: string; starts_at: string | null; ends_at: string | null;
-    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean };
+    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean; hemat: boolean | number };
   type Q = { id: string; content: { text: string; options: string[] } };
   type Cls = { id: string; name: string };
   const ex = data.ex as unknown as Ex;
@@ -2154,6 +2155,7 @@ pages.get("/app/exams/:id", async (c) => {
         <label class="sw-row"><span><b>Acak pilihan jawaban</b></span><input type="checkbox" class="switch" name="shuffle_options" ${ex.shuffle_options ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Token tampil di layar Pantau</small></span><input type="checkbox" class="switch" name="use_token" ${ex.use_token ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b></span><input type="checkbox" class="switch" name="show_score" ${ex.show_score ? "checked" : ""}></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar: kiriman jawaban dan status Pantau lebih jarang (± 2 menit)</small></span><input type="checkbox" class="switch" name="hemat" ${ex.hemat ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Batas keluar layar: <input name="lock_after_violations" type="number" min="1" max="20" value="${ex.lock_after_violations || 3}" style="width:64px;min-height:34px;padding:4px 8px;display:inline-block"> kali</small></span><input type="checkbox" class="switch" name="ac" ${ex.anticheat_level !== "log" ? "checked" : ""}></label>
       </div>
       <div class="sheet-foot"><span class="spacer"></span><button class="primary" type="submit">Simpan perubahan</button></div>
@@ -2264,7 +2266,7 @@ pages.get("/app/exams/:id", async (c) => {
         const body = { title: edF.title.value.trim(), duration_minutes: +edF.duration_minutes.value,
           starts_at: iso(edF.starts_at.value), ends_at: iso(edF.ends_at.value),
           shuffle_questions: edF.shuffle_questions.checked, shuffle_options: edF.shuffle_options.checked,
-          use_token: edF.use_token.checked, show_score: edF.show_score.checked,
+          use_token: edF.use_token.checked, show_score: edF.show_score.checked, hemat: edF.hemat.checked,
           anticheat_level: edF.ac.checked ? 'warn' : 'log', lock_after_violations: +edF.lock_after_violations.value || 3 };
         const r = await fetch('/api/exams/' + EID, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const j = await r.json().catch(() => ({}));
@@ -3576,10 +3578,12 @@ pages.get("/app/exams/:id/live", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const ex = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) =>
-    tx`select title from exams where id = ${examId}`,
+    tx`select title, hemat from exams where id = ${examId}`,
   );
   if ((ex as unknown as unknown[]).length === 0) return c.notFound();
   const title = (ex[0] as { title: string }).title;
+  // Mode hemat: layar Pantau memuat ulang lebih jarang.
+  const pollMs = (ex[0] as { hemat: unknown }).hemat ? 20000 : 8000, chatMs = (ex[0] as { hemat: unknown }).hemat ? 30000 : 12000;
   // Ikon aksi (Lucide).
   const IC = {
     chat: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>`, plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>`, play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>`, unlock: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.5-2"/></svg>`, send: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`, reset: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>`,
@@ -3694,7 +3698,7 @@ pages.get("/app/exams/:id/live", async (c) => {
           tick();
         } catch (x) { toast(x.message, 'err'); }
       });
-      tick(); setInterval(() => { if (document.visibilityState === "visible") tick(); }, 8000);
+      tick(); setInterval(() => { if (document.visibilityState === "visible") tick(); }, ${pollMs});
 
       // Chat
       const chatDlg = document.getElementById('chatDlg'), chatBox2 = document.getElementById('chatBox2'), chatInput2 = document.getElementById('chatInput2');
@@ -3721,7 +3725,7 @@ pages.get("/app/exams/:id/live", async (c) => {
           if (activeSid && chatDlg.open) await loadChat();
         } catch (_) {}
       }
-      pollChats(); setInterval(() => { if (document.visibilityState === "visible") pollChats(); }, 12000);
+      pollChats(); setInterval(() => { if (document.visibilityState === "visible") pollChats(); }, ${chatMs});
     </script>
   `, { role: sess.role }));
 });

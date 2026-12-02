@@ -187,6 +187,7 @@ CREATE TABLE exams (
   status     text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','open','closed')),
   created_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   content_rev integer NOT NULL DEFAULT 0,  -- naik tiap soal ujian ini diubah; layar siswa memuat ulang soal bila berbeda
+  hemat integer NOT NULL DEFAULT 0 CHECK (hemat IN (0,1)),  -- mode hemat: kiriman jawaban/sinyal online lebih jarang
   CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
 );
 

@@ -1021,7 +1021,7 @@ student.get("/s/take/:sid", async (c) => {
     const s = await tx`
       select es.id, es.status, es.deadline_at, es.question_order,
              es.violation_count, es.paused_at, es.lock_count,
-             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev,
+             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev, e.hemat,
              (select logo_key is not null from schools where id = es.school_id) as has_logo
       from exam_sessions es join exams e on e.id = es.exam_id
       where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
@@ -1088,6 +1088,7 @@ student.get("/s/take/:sid", async (c) => {
       violations: sess.violation_count, locks: (sess as unknown as { lock_count: number }).lock_count,
       paused_at: (sess as unknown as { paused_at: string | null }).paused_at,
       rev: Number((sess as unknown as { content_rev: number }).content_rev) || 0,
+      hemat: !!(sess as unknown as { hemat: unknown }).hemat,
     };
   });
   if (!data) return c.notFound();
@@ -1098,7 +1099,7 @@ student.get("/s/take/:sid", async (c) => {
     sessionId, deadline: data.deadline, rev: data.rev,
     questions: data.questions, answers: data.answers, flags: data.flags,
     anticheat: data.anticheat, limit: data.limit, violations: data.violations, locks: data.locks,
-    paused_at: data.paused_at,
+    paused_at: data.paused_at, hemat: data.hemat,
   });
   return c.html(page(data.title!, `
     <div id="pauseOverlay" class="overlay" hidden>
@@ -1424,7 +1425,8 @@ student.get("/s/take/:sid", async (c) => {
       // Jawaban dikirim berkelompok (tiap ~4 detik, saat pindah halaman, dan sebelum kumpul)
       // supaya database tidak dihubungi setiap ketukan.
       let flushing = null, flushT = 0;
-      function scheduleFlush() { clearTimeout(flushT); flushT = setTimeout(flushQueue, 4000); }
+      // Mode hemat: kirim paling cepat tiap 45 detik (timer tidak diulang setiap ketukan); jawaban tetap aman di HP.
+      function scheduleFlush() { if (D.hemat) { if (!flushT) flushT = setTimeout(() => { flushT = 0; flushQueue(); }, 45000); return; } clearTimeout(flushT); flushT = setTimeout(flushQueue, 4000); }
       async function flushQueue() {
         if (flushing) return flushing;
         const m = queueGet(), items = Object.values(m);
@@ -1667,7 +1669,7 @@ student.get("/s/take/:sid", async (c) => {
             if (typeof j.paused === 'boolean' && j.paused !== isPaused) { isPaused = j.paused; applyPause(); if (!isPaused && j.deadline) { D.deadline = j.deadline; dl = new Date(D.deadline).getTime(); } }
           }
         } catch(_) {}
-        setTimeout(heartbeat, 30000);
+        setTimeout(heartbeat, D.hemat ? 100000 : 30000);
       }
       // Guru memperbaiki soal saat ujian berjalan: ambil soal terbaru di belakang layar dan tampilkan ulang
       // (tanpa memuat ulang halaman, supaya tidak keluar layar penuh). Jawaban yang sudah dipilih tetap.

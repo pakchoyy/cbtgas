@@ -1747,7 +1747,7 @@ api.post("/api/exams", async (c) => {
     starts_at?: string | null; ends_at?: string | null;
     shuffle_questions?: boolean; shuffle_options?: boolean;
     anticheat_level?: "log"|"warn"|"lock"; lock_after_violations?: number | null;
-    questions_per_session?: number; use_token?: boolean; show_score?: boolean;
+    questions_per_session?: number; use_token?: boolean; show_score?: boolean; hemat?: boolean;
     scoring_config?: { wrong_penalty?: number; category_weights?: Record<string, number> };
     group_id?: string | null; group_position?: number | null;
   };
@@ -1757,14 +1757,14 @@ api.post("/api/exams", async (c) => {
   const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) =>
     tx`insert into exams (school_id, creator_id, title, kind, duration_minutes,
          starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations,
-         questions_per_session, scoring_config, group_id, group_position, use_token, show_score)
+         questions_per_session, scoring_config, group_id, group_position, use_token, show_score, hemat)
        values (${s.sid}, ${s.uid}, ${body.title}, ${body.kind}, ${body.duration_minutes},
          ${isoTs(body.starts_at)}, ${isoTs(body.ends_at)},
          ${body.shuffle_questions ?? false}, ${body.shuffle_options ?? false},
          ${body.anticheat_level ?? "log"}, ${body.lock_after_violations ?? null},
          ${body.questions_per_session ?? 0},
          ${(body.scoring_config ?? {}) as unknown as string},
-         ${body.group_id ?? null}, ${body.group_position ?? null}, ${body.use_token ?? false}, ${body.show_score ?? true})
+         ${body.group_id ?? null}, ${body.group_position ?? null}, ${body.use_token ?? false}, ${body.show_score ?? true}, ${body.hemat ?? false})
        returning id`,
   );
   return c.json(r[0], 201);
@@ -1792,7 +1792,7 @@ api.patch("/api/exams/:id", async (c) => {
     starts_at?: string | null; ends_at?: string | null;
     shuffle_questions?: boolean; shuffle_options?: boolean;
     anticheat_level?: "log"|"warn"|"lock"; lock_after_violations?: number | null;
-    questions_per_session?: number; use_token?: boolean; show_score?: boolean;
+    questions_per_session?: number; use_token?: boolean; show_score?: boolean; hemat?: boolean;
   };
   if (!body) return c.json({ error: "bad body" }, 400);
   const sql = connectDb(c.env);
@@ -1810,7 +1810,8 @@ api.patch("/api/exams/:id", async (c) => {
           then ${body.lock_after_violations ?? null} else lock_after_violations end,
        questions_per_session = coalesce(${body.questions_per_session ?? null}, questions_per_session),
        use_token = coalesce(${body.use_token ?? null}, use_token),
-       show_score = coalesce(${body.show_score ?? null}, show_score)
+       show_score = coalesce(${body.show_score ?? null}, show_score),
+       hemat = coalesce(${body.hemat ?? null}, hemat)
      where id = ${id} returning id, status`;
     if (u.length && body.status) {
       await audit(tx, actorFromSession(s), `exam.${body.status}`, "exam", id, { title: body.title ?? null });
