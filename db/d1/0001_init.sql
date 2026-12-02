@@ -312,6 +312,21 @@ CREATE INDEX users_school            ON users (school_id);
 CREATE INDEX students_school_class   ON students (school_id, class_id);
 CREATE INDEX students_username       ON students (lower(username));   -- login tanpa kode sekolah
 CREATE INDEX questions_school_cat    ON questions (school_id, category_id);
+CREATE TABLE reviews (
+  id          text PRIMARY KEY DEFAULT (lower(hex(randomblob(8)))),
+  school_id   text REFERENCES schools(id) ON DELETE CASCADE,   -- NULL = ulasan awal yang dipasang pengelola
+  user_id     text REFERENCES users(id) ON DELETE SET NULL,
+  exam_id     text REFERENCES exams(id) ON DELETE SET NULL,
+  author      text NOT NULL,             -- nama yang tampil, mis. "Pak Sudarno"
+  context     text NOT NULL DEFAULT '',  -- keterangan kecil, mis. nama sekolah / ujian
+  rating      integer NOT NULL DEFAULT 5 CHECK (rating BETWEEN 1 AND 5),
+  body        text NOT NULL CHECK (length(body) BETWEEN 5 AND 400),
+  hidden      integer NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)),
+  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE UNIQUE INDEX reviews_user_exam ON reviews (user_id, exam_id) WHERE exam_id IS NOT NULL;
+CREATE INDEX reviews_public ON reviews (hidden, created_at);
+
 CREATE INDEX exams_school_status     ON exams (school_id, status, starts_at);
 CREATE INDEX exams_group             ON exams (group_id, group_position);
 CREATE INDEX exam_sessions_exam      ON exam_sessions (exam_id, status);

@@ -7,7 +7,7 @@ export const ORDER = [
   "question_keys", "exam_groups", "exams", "exam_classes", "exam_questions", "exam_sessions", "answers", "violations",
   "scores", "exam_messages", "audit_log", "shared_banks",
 ];
-export const SKIP = ["rate_counters"];
+export const SKIP = ["rate_counters", "reviews"]; // reviews: tabel baru khusus D1, tidak ada di data Postgres lama
 
 // Parse "CREATE TABLE t ( ... );" -> { name, cols: [{ name, type, json, bool }] }
 export function parseSchema(sql) {

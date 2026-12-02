@@ -1739,6 +1739,39 @@ api.get("/api/exams", async (c) => {
   return c.json(rows);
 });
 
+// Ulasan guru/admin: tampil langsung di beranda. Satu ulasan per ujian per guru (kirim ulang = memperbarui).
+api.post("/api/reviews", async (c) => {
+  const s = getSess(c);
+  const b = await c.req.json().catch(() => null) as null | { rating?: number; body?: string; exam_id?: string | null; author?: string };
+  const text = String(b?.body ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  const rating = Math.min(5, Math.max(1, Math.round(Number(b?.rating) || 5)));
+  if (text.length < 5) return c.json({ error: "Tulis ulasan minimal 5 huruf." }, 400);
+  const examId = typeof b?.exam_id === "string" && b.exam_id ? b.exam_id : null;
+  const sql = connectDb(c.env);
+  const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const [u, sc, ex, old] = await Promise.all([
+      tx`select name, email from users where id = ${s.uid}`,
+      tx`select name from schools where id = ${s.sid}`,
+      examId ? tx`select title from exams where id = ${examId}` : Promise.resolve([]),
+      examId ? tx`select id from reviews where user_id = ${s.uid} and exam_id = ${examId}` : Promise.resolve([]),
+    ]);
+    const uu = u[0] as { name: string | null; email: string } | undefined;
+    const author = String(b?.author ?? "").trim().slice(0, 60) || uu?.name || (uu?.email ?? "Guru").split("@")[0];
+    const exTitle = (ex[0] as { title: string } | undefined)?.title;
+    const context = [(sc[0] as { name: string } | undefined)?.name, exTitle].filter(Boolean).join(" · ").slice(0, 120);
+    const exId = exTitle ? examId : null;
+    if ((old as unknown[]).length) {
+      const id = (old[0] as { id: string }).id;
+      await tx`update reviews set rating = ${rating}, body = ${text}, author = ${author}, context = ${context}, hidden = 0 where id = ${id}`;
+      return { id, updated: true };
+    }
+    const ins = await tx`insert into reviews (school_id, user_id, exam_id, author, context, rating, body)
+      values (${s.sid}, ${s.uid}, ${exId}, ${author}, ${context}, ${rating}, ${text}) returning id`;
+    return { id: (ins[0] as { id: string }).id, updated: false };
+  });
+  return c.json({ ok: true, ...r });
+});
+
 api.post("/api/exams", async (c) => {
   const s = getSess(c);
   if (s.role === "proctor") return c.json({ error: "forbidden" }, 403);

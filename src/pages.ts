@@ -55,6 +55,7 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
     <a class="ghost" href="/tentang">${icon("M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z")}<span>Tentang &amp; kontak</span></a>
     <a class="ghost" href="https://wa.me/?text=${encodeURIComponent("Coba CBT Yuk, aplikasi ujian sekolah online yang ringan: soal dari Word/PDF, nilai otomatis, anti-curang, jalan di HP & komputer. Gratis selama uji coba 👉 https://cbt-yuk.web.id")}" target="_blank" rel="noopener">${icon("M4 12v8h16v-8M16 6l-4-4-4 4M12 2v13")}<span>Ajak sekolah lain</span></a>
     <a class="ghost fb" href="${GROUP_OR_HELP}" target="_blank" rel="noopener">${icon("M4 5h16v11H8l-4 4zM8 9h8M8 12h5")}<span>Grup WA &amp; saran</span></a>
+    <a class="ghost" href="/app/ulasan">${icon("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z")}<span>Tulis ulasan</span></a>
     <a class="ghost fb" href="${HELP_WA}" target="_blank" rel="noopener">${icon("M12 21a9 9 0 1 0-9-9c0 1.6.4 3.1 1.2 4.4L3 21l4.6-1.2A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5v.01")}<span>Perlu bantuan?</span></a>
     <button type="button" class="ghost" data-install>${icon("M12 3v12M7 10l5 5 5-5M5 21h14")}<span>Pasang aplikasi</span></button>
     <button type="button" class="ghost desk-only" data-theme-toggle>${icon(MOON)}<span>Terang / gelap</span></button>
@@ -574,26 +575,28 @@ const googleBtn = (mode: "login" | "register", label: string) => `
   ${label}
 </a>`.replace('class="btn primary"', 'class="btn"');
 
-// Ulasan pengguna di halaman depan. Kutipan diambil dari pesan asli di grup WA (ejaan dirapikan seperlunya).
-// Tambah ulasan baru cukup dengan menambah baris di sini.
-const ULASAN: Array<{ q: string; n: string; r: string }> = [
-  { q: "Alhamdulillah, lancar. Terima kasih sudah memfasilitasi kami.", n: "Pak Sudarno", r: "Asesmen Sumatif Akhir Semester Ganjil" },
-  { q: "Hari ke-5 ASAS Ganjil. Alhamdulillah berjalan lancar.", n: "Pak Wandy", r: "ASAS Ganjil, 13 mapel" },
-  { q: "Alhamdulillah lancar. Terima kasih kepada pihak yang sudah memfasilitasi, semoga segala urusannya dipermudah.", n: "Bahja Anwarz", r: "SAS Bahasa Indonesia, kelas 5" },
-  { q: "Lapor, alhamdulillah, hari ini lancar.", n: "Pak Sudarno", r: "Hari pertama ujian" },
-];
-const REVIEW_WA = () => `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Ulasan CBT Yuk\nNama & sekolah: \nUjian yang dipakai: \nUlasan: ");
-const ulasanSection = () => {
-  const card = (u: { q: string; n: string; r: string }, hide = false) => `<figure class="rv"${hide ? ' aria-hidden="true"' : ""}><blockquote>${esc(u.q)}</blockquote><figcaption><b>${esc(u.n)}</b><span>${esc(u.r)}</span></figcaption></figure>`;
+// Ulasan guru di beranda: dibaca dari tabel reviews (yang tidak disembunyikan pengelola), terbaru dulu.
+type Ulasan = { author: string; context: string; rating: number; body: string };
+const ulasanSection = (list: Ulasan[]) => {
+  if (!list.length) return "";
+  const stars = (n: number) => `<span class="rv-st" aria-label="${n} dari 5 bintang">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+  const card = (u: Ulasan, hide = false) => `<figure class="rv"${hide ? ' aria-hidden="true"' : ""}>${stars(u.rating)}<blockquote>${esc(u.body)}</blockquote><figcaption><b>${esc(u.author)}</b><span>${esc(u.context)}</span></figcaption></figure>`;
+  // Kartu digandakan agar putaran mulus; bila sedikit, diulang sampai cukup panjang.
+  let row = list; while (row.length < 6) row = row.concat(list);
   return `<section class="rvs" aria-labelledby="rvH">
-    <div class="rvs-h"><h2 id="rvH">Kata guru yang sudah memakai</h2><a class="btn" href="${REVIEW_WA()}" target="_blank" rel="noopener">✎ Tulis ulasan</a></div>
-    <div class="rv-vp"><div class="rv-track">${ULASAN.map((u) => card(u)).join("")}${ULASAN.map((u) => card(u, true)).join("")}</div></div>
+    <div class="rvs-h"><h2 id="rvH">Kata guru yang sudah memakai</h2><a class="btn" href="/app/ulasan">✎ Tulis ulasan</a></div>
+    <div class="rv-vp"><div class="rv-track">${row.map((u) => card(u)).join("")}${row.map((u) => card(u, true)).join("")}</div></div>
   </section>`;
 };
 
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
+  let reviews: Ulasan[] = [];
+  try {
+    reviews = await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
+      tx`select author, context, rating, body from reviews where hidden = 0 order by created_at desc limit 12`) as unknown as Ulasan[];
+  } catch (_) { reviews = []; }
   return c.html(base("Ujian sekolah online", `
     <style>
       body.public { background:
@@ -624,6 +627,7 @@ pages.get("/", async (c) => {
       @keyframes rv-run { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 7px)); } }
       .rv { margin: 0; width: 300px; flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px;
         box-shadow: 0 10px 30px -18px rgba(15,23,42,.25); display:flex; flex-direction:column; justify-content:space-between; gap: 14px; }
+      .rv-st { color: #F59E0B; font-size: 15px; letter-spacing: 2px; } .rv-st i { font-style: normal; color: var(--line); }
       .rv blockquote { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--fg); }
       .rv blockquote::before { content: "\\201C"; display:block; font-size: 34px; line-height: .6; color: var(--brand); margin-bottom: 6px; font-weight: 800; }
       .rv figcaption { display:flex; flex-direction:column; gap: 2px; font-size: 14px; } .rv figcaption span { color: var(--mut); font-size: 13px; }
@@ -685,7 +689,7 @@ pages.get("/", async (c) => {
         if (n >= 3) { location.href = '/masuk'; return; }
         go = setTimeout(() => { if (n === 1) location.href = '/'; n = 0; }, 700); }); })();
     </script>
-    ${ulasanSection()}
+    ${ulasanSection(reviews)}
     <section class="feats">
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><h3>Nilai otomatis</h3><p>Pilihan ganda, isian, menjodohkan langsung dinilai. Uraian tinggal dikoreksi.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><h3>Anti-curang</h3><p>Deteksi pindah tab, kunci otomatis, soal dan pilihan diacak.</p></div>
@@ -1582,6 +1586,65 @@ pages.get("/app/exams", async (c) => {
 // Pemantauan layanan (pemilik CBT Yuk): semua sekolah, terutama yang masih uji coba.
 // Hanya email di tabel system_owners.
 
+// Formulir ulasan (dipakai di /app/ulasan dan kartu "Bagaimana ujiannya?" di detail ujian).
+const reviewForm = (examId: string | null, title: string, sub: string) => `
+  <style>
+    .rvf h2 { margin: 0 0 4px; font-size: 18px; } .rvf .sub { margin: 0 0 12px; color: var(--mut); }
+    .rvf .stars { display:flex; gap: 4px; margin: 4px 0 12px; } .rvf .stars button { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 26px; line-height: 1;
+      border: 0; background: transparent; color: var(--line); cursor: pointer; border-radius: 10px; } .rvf .stars button.on { color: #F59E0B; }
+    .rvf .stars button:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+    .rvf textarea { width: 100%; min-height: 96px; } .rvf .row { display:flex; gap: 8px; justify-content:flex-end; margin-top: 10px; flex-wrap: wrap; }
+    .rvf .note { font-size: 13px; color: var(--mut); margin: 8px 0 0; }
+  </style>
+  <section class="card rvf" id="rvf" data-exam="${esc(examId ?? "")}">
+    <h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p>
+    <div class="stars" role="radiogroup" aria-label="Penilaian">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${n === 5}" aria-label="${n} bintang" data-n="${n}" class="on">★</button>`).join("")}</div>
+    <label for="rvName">Nama yang ditampilkan</label><input id="rvName" maxlength="60" placeholder="mis. Pak Budi, guru kelas 6">
+    <label for="rvBody" style="margin-top:10px">Ulasan</label><textarea id="rvBody" maxlength="400" placeholder="Bagaimana ujiannya berjalan? Apa yang membantu, apa yang perlu diperbaiki?"></textarea>
+    <div class="row">${examId ? `<button type="button" id="rvLater">Nanti saja</button>` : ""}<button type="button" class="primary" id="rvGo">Kirim ulasan</button></div>
+    <p class="note">Ulasan tampil di halaman depan CBT Yuk bersama nama dan sekolah Anda.</p>
+  </section>
+  <script>
+  (function () {
+    const box = document.getElementById('rvf'), ex = box.dataset.exam, KEY = 'rv_done:' + (ex || 'umum');
+    let rate = 5;
+    box.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { rate = +b.dataset.n;
+      box.querySelectorAll('[data-n]').forEach((x) => { x.classList.toggle('on', +x.dataset.n <= rate); x.setAttribute('aria-checked', String(+x.dataset.n === rate)); }); });
+    const later = document.getElementById('rvLater');
+    if (later) later.onclick = () => { try { localStorage.setItem(KEY, 'later:' + Date.now()); } catch (_) {} box.remove(); };
+    document.getElementById('rvGo').onclick = async (e) => {
+      const btn = e.currentTarget, body = document.getElementById('rvBody').value.trim();
+      if (body.length < 5) { toast('Tulis ulasan minimal 5 huruf.', 'err'); return; }
+      btn.disabled = true;
+      const r = await fetch('/api/reviews', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: rate, body, exam_id: ex || null, author: document.getElementById('rvName').value.trim() }) }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (!r || !r.ok) { btn.disabled = false; toast(j.error || 'Gagal mengirim. Periksa internet, lalu coba lagi.', 'err'); return; }
+      try { localStorage.setItem(KEY, 'done'); } catch (_) {}
+      box.innerHTML = '<h2>Terima kasih 🙏</h2><p class="sub" style="margin:0">Ulasan Anda sudah tampil di halaman depan CBT Yuk.</p>';
+    };
+  })();
+  </script>`;
+
+pages.get("/app/ulasan", async (c) => {
+  const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.redirect("/masuk");
+  return c.html(base("Tulis ulasan", `
+    <div class="page-head"><div><h1>Tulis ulasan</h1><p>Ceritakan pengalaman sekolah Anda memakai CBT Yuk.</p></div></div>
+    <div style="max-width:620px">${reviewForm(null, "Bagaimana pengalaman Anda?", "Ulasan singkat sangat membantu guru lain yang sedang mencari aplikasi ujian.")}</div>
+  `, { role: sess.role }));
+});
+
+// Pengelola: sembunyikan / tampilkan / hapus ulasan.
+pages.post("/owner/reviews/:id", async (c) => {
+  const sess = await requireOwner(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.json({ error: "forbidden" }, 403);
+  const id = c.req.param("id"), act = (await c.req.json().catch(() => ({})) as { act?: string }).act;
+  await withTenant(connectDb(c.env), { schoolId: "", role: "owner" }, (tx) =>
+    act === "delete" ? tx`delete from reviews where id = ${id}` : tx`update reviews set hidden = ${act === "hide" ? 1 : 0} where id = ${id}`);
+  return c.json({ ok: true });
+});
+
 pages.get("/owner", async (c) => {
   const sess = await requireOwner(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (!sess) return c.redirect("/masuk");
@@ -1596,6 +1659,9 @@ pages.get("/owner", async (c) => {
       greatest((select max(started_at) from exam_sessions x where x.school_id = s.id),
                (select max(created_at) from audit_log x where x.school_id = s.id)) as last_active
     from schools s order by s.created_at desc`);
+  const revs = await withTenant(sql, { schoolId: "", role: "owner" }, (tx) =>
+    tx`select id, author, context, rating, body, hidden, created_at from reviews order by created_at desc limit 200`) as unknown as
+    Array<{ id: string; author: string; context: string; rating: number; body: string; hidden: number | boolean; created_at: string }>;
   type R = { id: string; name: string; level: string; plan: string; created_at: string; operator_name: string; operator_phone: string;
     active: boolean; admin_email: string | null; students: number; questions: number; exams: number; sessions: number; last_active: string | null };
   const list = rows as unknown as R[];
@@ -1637,6 +1703,24 @@ pages.get("/owner", async (c) => {
         <tbody>${body}</tbody>
       </table>
     </div>
+    <div class="card" id="ulasan">
+      <h2>Ulasan (${revs.filter((r) => !r.hidden).length} tampil di beranda)</h2>
+      <p class="muted" style="margin-top:-6px">Ulasan dari guru langsung tampil. Sembunyikan atau hapus yang tidak pantas.</p>
+      <table><thead><tr><th>Ulasan</th><th>Oleh</th><th>Tanggal</th><th></th></tr></thead><tbody>
+      ${revs.map((r) => `<tr${r.hidden ? ' style="opacity:.5"' : ""}><td><span style="color:#F59E0B">${"★".repeat(r.rating)}</span><br>${esc(r.body)}</td>
+        <td><b>${esc(r.author)}</b><br><span class="muted">${esc(r.context)}</span></td><td>${esc(String(r.created_at).slice(0, 10))}</td>
+        <td style="white-space:nowrap"><button type="button" data-rv="${esc(r.id)}" data-act="${r.hidden ? "show" : "hide"}">${r.hidden ? "Tampilkan" : "Sembunyikan"}</button>
+        <button type="button" data-rv="${esc(r.id)}" data-act="delete">Hapus</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Belum ada ulasan.</td></tr>`}
+      </tbody></table>
+    </div>
+    <script>
+      document.getElementById('ulasan').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-rv]'); if (!b) return;
+        if (b.dataset.act === 'delete' && !(await ask('Hapus ulasan ini?'))) return;
+        const r = await fetch('/owner/reviews/' + b.dataset.rv, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: b.dataset.act }) });
+        if (r.ok) { sessionStorage.setItem('yk_flash', JSON.stringify({ msg: 'Ulasan diperbarui.', kind: 'ok' })); location.reload(); } else toast('Gagal.', 'err');
+      });
+    </script>
   `, { role: sess.role }));
 });
 
@@ -2195,6 +2279,11 @@ pages.get("/app/exams/:id", async (c) => {
     <div class="card" id="okBanner" hidden style="border-color:var(--ok)"><b>Ujian tersimpan.</b> Atur detail di bawah, atau kembali ke <a href="/app/exams">daftar ujian</a>.</div>
     <script>if (new URLSearchParams(location.search).has("baru")) document.getElementById("okBanner").hidden = false;</script>
     <a class="crumb" href="/app/exams">‹ Semua ujian</a>
+    ${ex.status === "closed" || (ex.ends_at && new Date(ex.ends_at).getTime() < Date.now()) || scores.some((r) => r.status === "submitted") ? `
+    <div id="rvWrap" hidden>${reviewForm(ex.id, "Bagaimana ujian ini berjalan?", "Ulasan singkat Anda tampil di halaman depan CBT Yuk dan membantu guru lain.")}</div>
+    <script>(function () { let v = null; try { v = localStorage.getItem('rv_done:' + ${JSON.stringify(ex.id)}); } catch (_) {}
+      const later = v && v.startsWith('later:') && Date.now() - +v.slice(6) < 3 * 86400000;
+      if (v !== 'done' && !later) document.getElementById('rvWrap').hidden = false; })();</script>` : ""}
     <div class="card exhero">
       <div class="exh-top">
         <div><h1>${esc(ex.title)}</h1>
