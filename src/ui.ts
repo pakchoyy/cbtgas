@@ -14,6 +14,34 @@ export const BRAND_COLORS: Record<string, { label: string; hex: string }> = {
 export const brandHex = (key: string | null | undefined) => (BRAND_COLORS[key ?? ""] ?? BRAND_COLORS.biru).hex;
 
 export const APP_NAME = "CBT Yuk";
+export const SITE_URL = "https://cbt-yuk.web.id";
+
+// Data terstruktur untuk beranda dan /fitur/. Sengaja tanpa harga atau offers.
+export const SOFTWARE_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: APP_NAME,
+  applicationCategory: "EducationalApplication",
+  operatingSystem: "Web",
+  description: "Ujian berbasis komputer untuk SD, SMP, dan SMA: buat soal, jadwalkan, awasi, dan nilai otomatis.",
+  url: SITE_URL,
+  inLanguage: "id",
+  publisher: { "@type": "Organization", name: "Bantu Guru Yuk", url: "https://bantuguruyuk.web.id" },
+};
+
+// Tag SEO dasar: deskripsi, canonical, Open Graph, dan JSON-LD opsional.
+export const seoTags = (title: string, seo: { description: string; path: string; jsonLd?: object }) => {
+  const url = SITE_URL + seo.path, full = `${title} · ${APP_NAME}`;
+  return `<meta name="description" content="${seo.description}">
+<link rel="canonical" href="${url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${APP_NAME}">
+<meta property="og:locale" content="id_ID">
+<meta property="og:title" content="${full}">
+<meta property="og:description" content="${seo.description}">
+<meta property="og:url" content="${url}">
+<meta name="twitter:card" content="summary">${seo.jsonLd ? `\n<script type="application/ld+json">${JSON.stringify(seo.jsonLd)}</script>` : ""}`;
+};
 
 // Tahun ajar berjalan (Juli–Juni, WIB), mis. "2026/2027".
 export const schoolYear = () => {
@@ -50,7 +78,7 @@ export const SITE_FOOTER = `
       <p>Ujian sekolah online yang ringan untuk SD, SMP, dan SMA. Buat soal, jadwalkan, awasi, nilai keluar otomatis.</p>
     </div>
     <nav class="sf-col" aria-label="Produk"><h4>Produk</h4>
-      <a href="/demo">Coba demo</a><a href="/s/login">Masuk siswa</a><a href="/auth/google/start?mode=register">Daftar sekolah</a></nav>
+      <a href="/fitur/">Fitur</a><a href="/demo">Coba demo</a><a href="/s/login">Masuk siswa</a><a href="/auth/google/start?mode=register">Daftar sekolah</a></nav>
     <nav class="sf-col" aria-label="Bantuan"><h4>Bantuan</h4>
       <a href="${FEEDBACK_WA}" target="_blank" rel="noopener">Kritik &amp; saran (WhatsApp)</a><a href="mailto:admin@bantuguruyuk.web.id">Email kami</a><a href="/privasi">Kebijakan privasi</a><a href="/syarat">Syarat layanan</a></nav>
   </div>

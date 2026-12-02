@@ -7,7 +7,7 @@ import { distractorRows, itemRows } from "./analytics";
 import { Hono } from "hono";
 import { connectDb, withTenant } from "./db";
 import { requireStaff, requireOwner, type AuthBindings } from "./auth";
-import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear } from "./ui";
+import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, kindLabel, FEEDBACK_WA, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
 
@@ -58,12 +58,13 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 </aside>
 <div class="scrim" id="scrim" hidden></div>`; };
 
-const base = (title: string, body: string, opts: { nav?: boolean; role?: string } = {}) => `<!doctype html>
+const base = (title: string, body: string, opts: { nav?: boolean; role?: string; seo?: { description: string; path: string; jsonLd?: object } } = {}) => `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · ${APP_NAME}</title>
+${opts.seo ? seoTags(title, opts.seo) : ""}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
@@ -426,7 +427,7 @@ const googleBtn = (mode: "login" | "register", label: string) => `
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
-  return c.html(base("Ujian sekolah online", `
+  return c.html(base("Aplikasi CBT Sekolah untuk SD, SMP, SMA", `
     <style>
       body.public { background:
         radial-gradient(900px 500px at 85% -10%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 60%),
@@ -470,13 +471,14 @@ pages.get("/", async (c) => {
       @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
     </style>
     <div class="top"><a class="brand" href="/">${LOGO}</a>
+      <a class="small" href="/fitur/">Fitur</a>
       <a class="btn primary topin" href="/masuk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l4 4-4 4M14 12H3"/></svg>Masuk</a></div>
     <section class="hero">
       <div>
-        <h1>Ujian sekolah jadi <em>gampang</em>.</h1>
+        <h1>Aplikasi CBT sekolah untuk <em>ujian online</em>.</h1>
         <p class="lead">Buat soal, jadwalkan ujian, awasi siswa secara langsung, dan nilai keluar otomatis. Untuk SD, SMP, dan SMA, lancar di HP maupun komputer lab.</p>
         <div class="cta">
-          <a class="btn primary" href="/demo">Coba demo gratis</a>
+          <a class="btn primary" href="/demo">Coba demo</a>
           <a class="btn" href="/masuk">Masuk / Daftar</a>
         </div>
         <p class="stu">Tidak perlu instal. Demo tanpa daftar, langsung dicoba.</p>
@@ -498,7 +500,14 @@ pages.get("/", async (c) => {
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><h3>Pantau langsung</h3><p>Lihat siapa yang sedang mengerjakan, tambah waktu, atau kumpulkan paksa.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></svg><h3>Bisa di HP</h3><p>Pasang seperti aplikasi. Jawaban tetap aman walau sinyal putus.</p></div>
     </section>
-  `, { nav: false }));
+  `, {
+    nav: false,
+    seo: {
+      description: "CBT Yuk: buat soal, jadwalkan ujian, awasi siswa langsung, dan nilai keluar otomatis. Jalan di HP dan komputer lab tanpa instal.",
+      path: "/",
+      jsonLd: SOFTWARE_JSON_LD,
+    },
+  }));
 });
 
 
