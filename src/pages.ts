@@ -4630,6 +4630,14 @@ pages.get("/app/password", async (c) => {
 });
 
 // ===== Latihan TKA SD: terbuka tanpa login, dinilai di browser (tidak menulis ke database) =====
+// Peta situs untuk Google Search Console: hanya halaman publik.
+pages.get("/sitemap.xml", (c) => {
+  const o = c.env.APP_ORIGIN || "https://cbt-yuk.web.id";
+  const urls = ["/", "/latihan", ...MAPEL.flatMap((m) => m.pakets.map((p) => `/latihan/${p.id}`)), "/demo", "/panduan", "/tentang", "/privasi", "/syarat"];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${o}${u}</loc></url>`).join("")}</urlset>`;
+  return c.body(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+});
+
 pages.get("/latihan", (c) => c.html(base("Latihan TKA SD gratis", `
     <style>
       .lt-top { display:flex; justify-content:space-between; align-items:center; padding: 20px 0; gap: 12px; flex-wrap: wrap; }
