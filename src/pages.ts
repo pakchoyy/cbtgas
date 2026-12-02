@@ -11,7 +11,7 @@ import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
 import { PROMO_JS } from "./promo";
-import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, GROUP_OR_HELP, WA_DISPLAY, schoolYear } from "./ui";
+import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
 
@@ -574,6 +574,23 @@ const googleBtn = (mode: "login" | "register", label: string) => `
   ${label}
 </a>`.replace('class="btn primary"', 'class="btn"');
 
+// Ulasan pengguna di halaman depan. Kutipan diambil dari pesan asli di grup WA (ejaan dirapikan seperlunya).
+// Tambah ulasan baru cukup dengan menambah baris di sini.
+const ULASAN: Array<{ q: string; n: string; r: string }> = [
+  { q: "Alhamdulillah, lancar. Terima kasih sudah memfasilitasi kami.", n: "Pak Sudarno", r: "Asesmen Sumatif Akhir Semester Ganjil" },
+  { q: "Hari ke-5 ASAS Ganjil. Alhamdulillah berjalan lancar.", n: "Pak Wandy", r: "ASAS Ganjil, 13 mapel" },
+  { q: "Alhamdulillah lancar. Terima kasih kepada pihak yang sudah memfasilitasi, semoga segala urusannya dipermudah.", n: "Bahja Anwarz", r: "SAS Bahasa Indonesia, kelas 5" },
+  { q: "Lapor, alhamdulillah, hari ini lancar.", n: "Pak Sudarno", r: "Hari pertama ujian" },
+];
+const REVIEW_WA = () => `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Ulasan CBT Yuk\nNama & sekolah: \nUjian yang dipakai: \nUlasan: ");
+const ulasanSection = () => {
+  const card = (u: { q: string; n: string; r: string }, hide = false) => `<figure class="rv"${hide ? ' aria-hidden="true"' : ""}><blockquote>${esc(u.q)}</blockquote><figcaption><b>${esc(u.n)}</b><span>${esc(u.r)}</span></figcaption></figure>`;
+  return `<section class="rvs" aria-labelledby="rvH">
+    <div class="rvs-h"><h2 id="rvH">Kata guru yang sudah memakai</h2><a class="btn" href="${REVIEW_WA()}" target="_blank" rel="noopener">✎ Tulis ulasan</a></div>
+    <div class="rv-vp"><div class="rv-track">${ULASAN.map((u) => card(u)).join("")}${ULASAN.map((u) => card(u, true)).join("")}</div></div>
+  </section>`;
+};
+
 pages.get("/", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (sess) return c.redirect("/app");
@@ -595,6 +612,22 @@ pages.get("/", async (c) => {
       .cta .btn.ghost { background: transparent; border-color: transparent; box-shadow:none; color: var(--fg); font-weight: 600; }
       .cta .btn.ghost b { color: var(--brand); }
       .stu { margin-top: 18px; font-size: 14px; color: var(--mut); }
+      /* Ulasan: berjalan pelan dari kanan ke kiri, berhenti saat disentuh/diarahkan. */
+      .rvs { margin: 8px 0 44px; }
+      .rvs-h { display:flex; align-items:center; justify-content:space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+      .rvs-h h2 { margin: 0; font-size: clamp(20px, 3vw, 26px); letter-spacing: -.02em; }
+      .rvs-h .btn { min-height: 44px; }
+      .rv-vp { overflow: hidden; margin: 0 -16px; padding: 4px 0 8px;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+      .rv-track { display:flex; gap: 14px; width: max-content; padding: 0 16px; animation: rv-run 48s linear infinite; }
+      .rv-vp:hover .rv-track, .rv-vp:focus-within .rv-track, .rv-vp:active .rv-track { animation-play-state: paused; }
+      @keyframes rv-run { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 7px)); } }
+      .rv { margin: 0; width: 300px; flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 16px;
+        box-shadow: 0 10px 30px -18px rgba(15,23,42,.25); display:flex; flex-direction:column; justify-content:space-between; gap: 14px; }
+      .rv blockquote { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--fg); }
+      .rv blockquote::before { content: "\\201C"; display:block; font-size: 34px; line-height: .6; color: var(--brand); margin-bottom: 6px; font-weight: 800; }
+      .rv figcaption { display:flex; flex-direction:column; gap: 2px; font-size: 14px; } .rv figcaption span { color: var(--mut); font-size: 13px; }
+      @media (prefers-reduced-motion: reduce) { .rv-track { animation: none; } .rv-vp { overflow-x: auto; } .rv-track .rv[aria-hidden] { display: none; } }
       /* Ilustrasi layar ujian */
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
@@ -652,6 +685,7 @@ pages.get("/", async (c) => {
         if (n >= 3) { location.href = '/masuk'; return; }
         go = setTimeout(() => { if (n === 1) location.href = '/'; n = 0; }, 700); }); })();
     </script>
+    ${ulasanSection()}
     <section class="feats">
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><h3>Nilai otomatis</h3><p>Pilihan ganda, isian, menjodohkan langsung dinilai. Uraian tinggal dikoreksi.</p></div>
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><h3>Anti-curang</h3><p>Deteksi pindah tab, kunci otomatis, soal dan pilihan diacak.</p></div>
