@@ -2000,7 +2000,7 @@ export function latihanPage(p: { id: string; title: string; sub?: string; minute
       .lt-tag { font-size: 12.5px; color: var(--mut); font-weight: 600; }
       .lt-res { text-align: center; } .lt-big { font-size: 64px; font-weight: 800; color: var(--brand); line-height: 1; margin: 6px 0; }
       .lt-elem { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; text-align: left; }
-      .lt-elem div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+      .lt-elem > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
       .lt-bar { height: 6px; background: var(--line); border-radius: 9px; margin-top: 6px; overflow: hidden; } .lt-bar i { display:block; height: 100%; background: var(--brand); }
       .lt-ok { color: #15803D; font-weight: 800; } .lt-no { color: #B91C1C; font-weight: 800; }
       .lt-why { background: var(--soft); border-left: 4px solid var(--brand); padding: 10px 12px; border-radius: 0 12px 12px 0; margin-top: 10px; font-size: 15px; }

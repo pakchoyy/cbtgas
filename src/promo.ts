@@ -21,7 +21,7 @@ export const PROMO = {
 };
 
 export const PROMO_JS = !PROMO.aktif ? "" : `<style>
-  .bgy-promo { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: 340px; max-width: calc(100vw - 24px);
+  .bgy-promo { position: fixed; left: 16px; bottom: 16px; z-index: 90; width: 340px; max-width: calc(100vw - 24px);
     background: var(--surface, #fff); color: var(--fg, #0F172A); border: 1px solid var(--line, #E2E8F0); border-radius: 16px;
     box-shadow: 0 18px 40px -16px rgba(15, 23, 42, .35); padding: 14px 14px 14px 16px; font: inherit; font-size: 14px; line-height: 1.45;
     animation: bgy-in .32s cubic-bezier(.2, .8, .2, 1) both; }
