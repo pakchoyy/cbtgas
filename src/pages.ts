@@ -63,12 +63,36 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 </aside>
 <div class="scrim" id="scrim" hidden></div>`; };
 
+// Judul & deskripsi untuk mesin pencari (halaman publik), dicocokkan dari judul halaman.
+const SEO: Record<string, { t: string; d: string; path: string }> = {
+  "Ujian sekolah online": { path: "/", t: "CBT Yuk: Aplikasi Ujian Online untuk SD, SMP, dan SMA",
+    d: "Ubah naskah Word atau PDF jadi soal ujian, cetak kartu login siswa, awasi ujian dari HP, dan lihat nilai begitu siswa mengumpulkan. Jalan di HP, laptop, dan komputer lab tanpa instal." },
+  "Masuk atau daftar": { path: "/masuk", t: "Masuk Guru dan Siswa, Daftarkan Sekolah · CBT Yuk",
+    d: "Guru masuk dengan akun Google, siswa masuk dengan username dan PIN dari kartu login. Sekolah baru bisa mendaftar dan membuat ujian pertama hari ini." },
+  "Latihan TKA SD": { path: "/latihan", t: "Latihan Soal TKA SD Matematika dan Bahasa Indonesia + Pembahasan",
+    d: "6 paket latihan TKA SD sesuai kisi-kisi, 30 soal dan 75 menit per paket. Ada soal bergambar, PG kompleks, dan Sesuai/Tidak Sesuai. Nilai dan pembahasan tiap soal muncul setelah selesai." },
+  "Coba demo": { path: "/demo", t: "Coba Ujian Online sebagai Siswa · CBT Yuk",
+    d: "Kerjakan ujian contoh dari sisi siswa: pilih jawaban, tandai ragu-ragu, kumpulkan, lalu lihat nilainya. Tanpa membuat akun." },
+  "Panduan": { path: "/panduan", t: "Panduan Memakai CBT Yuk untuk Guru dan Operator",
+    d: "Langkah demi langkah: impor soal dari Word, buat ujian, cetak kartu login, awasi siswa saat ujian, dan unduh nilai ke Excel." },
+  "Tentang": { path: "/tentang", t: "Tentang CBT Yuk",
+    d: "Tentang CBT Yuk, aplikasi ujian sekolah online, dan cara menghubungi pengelolanya." },
+};
+const seoHead = (title: string) => { const m = SEO[title]; if (!m) return `<title>${title} · ${APP_NAME}</title>`;
+  const u = "https://cbt-yuk.web.id" + m.path, e = (x: string) => x.replace(/"/g, "&quot;");
+  return `<title>${m.t}</title>
+<meta name="description" content="${e(m.d)}">
+<link rel="canonical" href="${u}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CBT Yuk"><meta property="og:locale" content="id_ID">
+<meta property="og:title" content="${e(m.t)}"><meta property="og:description" content="${e(m.d)}"><meta property="og:url" content="${u}">
+<meta name="twitter:card" content="summary">`; };
+
 const base = (title: string, body: string, opts: { nav?: boolean; role?: string } = {}) => `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · ${APP_NAME}</title>
+${seoHead(title)}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
@@ -4642,7 +4666,7 @@ pages.get("/sitemap.xml", (c) => {
   return c.body(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
 });
 
-pages.get("/latihan", (c) => c.html(base("Latihan TKA SD gratis", `
+pages.get("/latihan", (c) => c.html(base("Latihan TKA SD", `
     <style>
       .lt-top { display:flex; justify-content:space-between; align-items:center; padding: 20px 0; gap: 12px; flex-wrap: wrap; }
       .lt-hero { text-align:center; padding: 18px 16px 26px; margin: 0 0 18px; border-radius: 24px; color: #fff;
@@ -4729,7 +4753,7 @@ pages.get("/masuk", async (c) => {
       </section>
       <section class="card daftar">
         <h2>Sekolah baru</h2>
-        <p class="sub">Daftarkan sekolah Anda dalam 1 menit, gratis selama masa uji coba.</p>
+        <p class="sub">Daftarkan sekolah Anda dalam 1 menit, lalu buat ujian pertama hari ini.</p>
         <ul><li>Akun Google Anda jadi admin sekolah</li><li>Tambah guru, siswa, dan soal kapan saja</li><li>Tanpa instal, jalan di HP dan komputer</li></ul>
         <a class="btn" href="/auth/google/start?mode=register">${googleIcon} Daftar dengan Google</a>
       </section>
