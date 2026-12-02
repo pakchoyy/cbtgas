@@ -833,8 +833,8 @@ pages.get("/register", (c) => {
   // Butuh cookie pending_registration (diset oleh /auth/google/callback mode=register).
   const hasPending = (c.req.header("Cookie") ?? "").includes("pending_registration=");
   const notice = hasPending ? "" : `
-    <p class="err">Belum ada sesi pendaftaran. Mulai dari tombol
-    <b>Daftarkan sekolah baru</b> di halaman utama.</p>`;
+    <p class="err">Masuk dengan Google dulu untuk mendaftarkan sekolah.</p>
+    <p><a class="btn primary" href="/auth/google/start?mode=register">Masuk dengan Google &amp; daftar</a></p>`;
   return c.html(base("Daftar sekolah", `
     <div style="padding:20px 0"><a class="brand" href="/">${LOGO}</a></div>
     <div class="card" style="max-width:540px;margin:16px auto 0;padding:28px">
@@ -874,11 +874,19 @@ pages.get("/register", (c) => {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(d), credentials: 'same-origin',
         });
-        if (r.ok) { location.href = '/app'; return; }
+        if (r.ok) { try { sessionStorage.removeItem('reg_form'); } catch (_) {} location.href = '/app'; return; }
         const j = await r.json().catch(() => ({ error: 'gagal' }));
-        err.textContent = j.error || ('HTTP ' + r.status);
+        // Sesi Google untuk pendaftaran habis: simpan isian, masuk Google lagi, lalu formulir terisi kembali.
+        if (/pending/.test(j.error || '')) {
+          try { sessionStorage.setItem('reg_form', JSON.stringify(d)); } catch (_) {}
+          err.textContent = 'Sesi masuk Google sudah habis. Menyambungkan ulang, isian Anda tetap tersimpan…';
+          err.hidden = false; setTimeout(() => { location.href = '/auth/google/start?mode=register'; }, 1500); return;
+        }
+        err.textContent = j.error || ('Gagal mendaftar (kode ' + r.status + '). Coba lagi.');
         err.hidden = false;
       });
+      // Isian yang tersimpan sebelum masuk ulang Google dipulihkan.
+      try { const sv = JSON.parse(sessionStorage.getItem('reg_form') || 'null'); if (sv && f) for (const [k, v] of Object.entries(sv)) { const el = f.elements[k]; if (el) el.value = v; } } catch (_) {}
     </script>
   `, { nav: false }));
 });

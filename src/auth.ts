@@ -125,12 +125,12 @@ auth.get("/auth/google/callback", async (c) => {
   const headers = new Headers({ "Set-Cookie": clearCookie(STATE_COOKIE) });
 
   if (mode === "register") {
-    // Simpan email+sub di cookie HttpOnly, ditandatangani, 10 menit.
+    // Simpan email+sub di cookie HttpOnly, ditandatangani, 1 jam (mengisi formulir bisa lama).
     const pending = await sign(
-      { uid: "", sid: "", role: "admin", email, exp: Math.floor(Date.now() / 1000) + 600 } as Session,
+      { uid: "", sid: "", role: "admin", email, exp: Math.floor(Date.now() / 1000) + 3600 } as Session,
       c.env.SESSION_SECRET,
     );
-    headers.append("Set-Cookie", cookieHeader(PENDING_COOKIE, `${pending}|${ui.sub}`, { maxAge: 600 }));
+    headers.append("Set-Cookie", cookieHeader(PENDING_COOKIE, `${pending}|${ui.sub}`, { maxAge: 3600 }));
     headers.set("Location", `${c.env.APP_ORIGIN}/register`);
     return new Response(null, { status: 302, headers });
   }
