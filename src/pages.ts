@@ -65,6 +65,9 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 </aside>
 <div class="scrim" id="scrim" hidden></div>`; };
 
+// Mode hemat otomatis menyala bila peserta ujian (siswa aktif di kelas peserta) sebanyak ini atau lebih.
+export const HEMAT_AUTO_MIN = 300;
+
 // Judul & deskripsi untuk mesin pencari (halaman publik), dicocokkan dari judul halaman.
 const SEO: Record<string, { t: string; d: string; path: string }> = {
   "Ujian sekolah online": { path: "/", t: "CBT Yuk: Aplikasi Ujian Online untuk SD, SMP, dan SMA",
@@ -924,7 +927,7 @@ const GUIDE: Array<[string, string, string, Array<[string, string]>]> = [
   ]],
   ["guru", "Guru", "Menyiapkan soal, membuat ujian, dan melihat nilai.", [
     ["Isi bank soal", "Bank soal → Tulis soal, Upload Word/PDF, atau Contoh soal siap pakai. Ada 7 tipe: pilihan ganda, PG kompleks, benar/salah, B/S tabel, isian, uraian, dan menjodohkan. Soal Bahasa Arab juga didukung."],
-    ["Upload dari Word", "Unduh Template Word di jendela Upload (per tipe soal). Format: nomor 1. 2. 3., pilihan A. B. C., lalu baris Jawaban: B dan Poin: 2. Format tebal, miring, pangkat (m²) dan indeks (H₂O) ikut terbaca. Pilih kategori tujuan sebelum menyimpan."],
+    ["Upload dari Word", "Di jendela Upload, centang tipe soal dan isi jumlahnya, lalu unduh satu Template Word. Format: nomor 1. 2. 3., pilihan A. B. C., lalu baris Jawaban: B dan Poin: 2. Format tebal, miring, pangkat (m²) dan indeks (H₂O) ikut terbaca. Pilih kategori tujuan sebelum menyimpan."],
     ["Rapikan kategori", "Buka kategori: ubah nama, Atur poin (mis. total 100), Pindahkan soal, Hapus semua soal. Centang beberapa soal untuk memindah atau menghapus sekaligus. Total poin kategori tampil di atas."],
     ["Buat ujian", "Tombol Ujian di tengah → + Buat ujian. Empat langkah: judul & durasi, kelas peserta, soal (ketuk kartu kategori atau upload Word langsung), lalu jadwal dan aturan (acak soal, kunci bila curang, token, tampilkan nilai)."],
     ["Umumkan ke siswa", "Di detail ujian ketuk Umumkan ke WA: pesan berisi jadwal dan link masuk siap dikirim ke grup kelas."],
@@ -2068,7 +2071,7 @@ Jawaban: B</pre>
         <label class="sw-row"><span><b>Acak pilihan jawaban</b><small>Huruf A–E berbeda tiap siswa</small></span><input type="checkbox" class="switch" name="shuffle_options" checked></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Siswa harus mengetik token yang tampil di layar Pantau (berganti tiap 15 menit), jadi tidak bisa mulai dari rumah</small></span><input type="checkbox" class="switch" name="use_token"></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b><small>Nilai muncul begitu siswa mengumpulkan</small></span><input type="checkbox" class="switch" name="show_score" checked></label>
-        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar (ratusan siswa). Jawaban tetap tersimpan di HP dan dikirim berkelompok; status di layar Pantau diperbarui lebih jarang (± 2 menit). Pelanggaran tetap tercatat langsung.</small></span><input type="checkbox" class="switch" name="hemat"></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Jawaban dikirim berkelompok dan status di layar Pantau diperbarui lebih jarang (± 2 menit), supaya kuat untuk ratusan siswa. <b>Otomatis</b> = menyala sendiri bila peserta 300 siswa atau lebih. Pelanggaran tetap tercatat langsung.</small></span><select name="hemat_mode" style="width:auto;min-width:190px"><option value="auto" selected>Otomatis (300+ peserta)</option><option value="on">Selalu nyala</option><option value="off">Mati</option></select></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Setelah <input name="lock_after_violations" type="number" min="1" max="20" value="3" style="width:64px;min-height:36px;padding:4px 8px;display:inline-block"> kali keluar layar/pindah aplikasi, ujian terkunci dan siswa minta kode ke pengawas. Bila terulang setelah dibuka, jawaban dikumpulkan otomatis.</small></span><input type="checkbox" class="switch" id="acSw" checked></label>
         <input type="hidden" name="anticheat_level" value="warn">
         <details style="margin-top:12px"><summary>Pengaturan lanjutan</summary>
@@ -2281,7 +2284,7 @@ Jawaban: B</pre>
             title: f.title.value.trim(), kind: f.kind.value.trim(), duration_minutes: +f.duration_minutes.value,
             starts_at: when === 'sched' ? iso(f.starts_at.value) : null, ends_at: when === 'sched' ? iso(f.ends_at.value) : null,
             shuffle_questions: f.shuffle_questions.checked, shuffle_options: f.shuffle_options.checked,
-            use_token: f.use_token.checked, show_score: f.show_score.checked, hemat: f.hemat.checked,
+            use_token: f.use_token.checked, show_score: f.show_score.checked, hemat: f.hemat_mode.value === 'on', hemat_auto: f.hemat_mode.value !== 'off',
             anticheat_level: f.anticheat_level.value, lock_after_violations: f.lock_after_violations.value ? +f.lock_after_violations.value : null,
             questions_per_session: +f.questions_per_session.value || 0,
             scoring_config: pen > 0 ? { wrong_penalty: pen } : {},
@@ -2310,7 +2313,7 @@ pages.get("/app/exams/:id", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const data = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
-    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score, hemat from exams where id = ${examId}`;
+    const ex = await tx`select id, title, kind, duration_minutes, status, starts_at, ends_at, shuffle_questions, shuffle_options, anticheat_level, lock_after_violations, use_token, show_score, hemat, hemat_auto from exams where id = ${examId}`;
     if (ex.length === 0) return null;
     const [bank, picked, classes, pickedClasses, scores, summary, needsManual] = await Promise.all([
       tx`select id, content - 'image' - 'audio' - 'option_images' - 'html' as content from questions order by created_at desc limit 5000`,
@@ -2345,7 +2348,7 @@ pages.get("/app/exams/:id", async (c) => {
   if (!data) return c.notFound();
 
   type Ex = { id: string; title: string; kind: string; duration_minutes: number; status: string; starts_at: string | null; ends_at: string | null;
-    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean; hemat: boolean | number };
+    shuffle_questions: boolean; shuffle_options: boolean; anticheat_level: string; lock_after_violations: number | null; use_token: boolean; show_score: boolean; hemat: boolean | number; hemat_auto: boolean | number };
   type Q = { id: string; content: { text: string; options: string[] } };
   type Cls = { id: string; name: string };
   const ex = data.ex as unknown as Ex;
@@ -2434,7 +2437,7 @@ pages.get("/app/exams/:id", async (c) => {
         <label class="sw-row"><span><b>Acak pilihan jawaban</b></span><input type="checkbox" class="switch" name="shuffle_options" ${ex.shuffle_options ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Pakai token dari pengawas</b><small>Token tampil di layar Pantau</small></span><input type="checkbox" class="switch" name="use_token" ${ex.use_token ? "checked" : ""}></label>
         <label class="sw-row"><span><b>Tampilkan nilai ke siswa</b></span><input type="checkbox" class="switch" name="show_score" ${ex.show_score ? "checked" : ""}></label>
-        <label class="sw-row"><span><b>Mode hemat internet</b><small>Untuk ujian besar: kiriman jawaban dan status Pantau lebih jarang (± 2 menit)</small></span><input type="checkbox" class="switch" name="hemat" ${ex.hemat ? "checked" : ""}></label>
+        <label class="sw-row"><span><b>Mode hemat internet</b><small>Kiriman jawaban dan status Pantau lebih jarang (± 2 menit). Otomatis = menyala bila peserta 300 siswa atau lebih.</small></span><select name="hemat_mode" style="width:auto;min-width:190px">${[["auto", "Otomatis (300+ peserta)"], ["on", "Selalu nyala"], ["off", "Mati"]].map(([v, t]) => `<option value="${v}"${(ex.hemat ? "on" : ex.hemat_auto ? "auto" : "off") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="sw-row"><span><b>Kunci bila siswa curang</b><small>Batas keluar layar: <input name="lock_after_violations" type="number" min="1" max="20" value="${ex.lock_after_violations || 3}" style="width:64px;min-height:34px;padding:4px 8px;display:inline-block"> kali</small></span><input type="checkbox" class="switch" name="ac" ${ex.anticheat_level !== "log" ? "checked" : ""}></label>
       </div>
       <div class="sheet-foot"><span class="spacer"></span><button class="primary" type="submit">Simpan perubahan</button></div>
@@ -2545,7 +2548,7 @@ pages.get("/app/exams/:id", async (c) => {
         const body = { title: edF.title.value.trim(), duration_minutes: +edF.duration_minutes.value,
           starts_at: iso(edF.starts_at.value), ends_at: iso(edF.ends_at.value),
           shuffle_questions: edF.shuffle_questions.checked, shuffle_options: edF.shuffle_options.checked,
-          use_token: edF.use_token.checked, show_score: edF.show_score.checked, hemat: edF.hemat.checked,
+          use_token: edF.use_token.checked, show_score: edF.show_score.checked, hemat: edF.hemat_mode.value === 'on', hemat_auto: edF.hemat_mode.value !== 'off',
           anticheat_level: edF.ac.checked ? 'warn' : 'log', lock_after_violations: +edF.lock_after_violations.value || 3 };
         const r = await fetch('/api/exams/' + EID, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const j = await r.json().catch(() => ({}));
@@ -3857,12 +3860,14 @@ pages.get("/app/exams/:id/live", async (c) => {
   const examId = c.req.param("id");
   const sql = connectDb(c.env);
   const ex = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) =>
-    tx`select title, hemat from exams where id = ${examId}`,
+    tx`select title, hemat, hemat_auto, (select count(*) from students st join exam_classes ec on ec.class_id = st.class_id where ec.exam_id = ${examId} and st.active) as peserta from exams where id = ${examId}`,
   );
   if ((ex as unknown as unknown[]).length === 0) return c.notFound();
   const title = (ex[0] as { title: string }).title;
   // Mode hemat: layar Pantau memuat ulang lebih jarang.
-  const pollMs = (ex[0] as { hemat: unknown }).hemat ? 20000 : 8000, chatMs = (ex[0] as { hemat: unknown }).hemat ? 30000 : 12000;
+  const hx = ex[0] as { hemat: unknown; hemat_auto: unknown; peserta: number };
+  const hematOn = !!hx.hemat || (!!hx.hemat_auto && Number(hx.peserta) >= HEMAT_AUTO_MIN);
+  const pollMs = hematOn ? 20000 : 8000, chatMs = hematOn ? 30000 : 12000;
   // Ikon aksi (Lucide).
   const IC = {
     chat: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>`, plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>`, pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>`, play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>`, unlock: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.5-2"/></svg>`, send: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`, reset: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>`,
@@ -4242,14 +4247,18 @@ Jawaban: B
             <li>Kunci: tulis <b>Jawaban: B</b> di bawah soal, atau kumpulkan di akhir: <b>Kunci Jawaban: 1. B 2. C …</b></li>
             <li>Dua huruf atau lebih (A, C) jadi PG kompleks. Benar/Salah, teks isian, dan soal tanpa pilihan (uraian) juga dikenali.</li>
             <li>Soal Bahasa Arab: pilihan boleh <b>أ ب ج د</b> dan kunci <b>الجواب: ب</b>.</li>
-            <li>B/S tabel: tiap pernyataan diakhiri <b>(B)</b> atau <b>(S)</b>. Menjodohkan: tulis <b>Kiri -&gt; Kanan</b> per baris.</li>
+            <li>Tabel kategori: tiap pernyataan diakhiri <b>(B)</b>/<b>(S)</b> atau <b>(Sesuai)</b>/<b>(Tidak Sesuai)</b>. Menjodohkan: tulis <b>Kiri -&gt; Kanan</b> per baris.</li>
             <li>Gambar dan rumus di dokumen belum ikut terbaca. Tambahkan lewat tombol Edit setelah disimpan.</li>
           </ul>
-          <p class="hint" style="margin:10px 0 6px"><b>Template Word</b> (unduh, isi, lalu upload lagi):</p>
-          <div class="tplw" id="tplW">
-            <button type="button" data-tpl="pg">Pilihan ganda</button><button type="button" data-tpl="pgk">PG kompleks</button>
-            <button type="button" data-tpl="bs">Benar / Salah</button><button type="button" data-tpl="bst">B/S tabel</button><button type="button" data-tpl="mj">Menjodohkan</button><button type="button" data-tpl="isian">Isian &amp; uraian</button><button type="button" data-tpl="ar">Bahasa Arab</button>
-            <button type="button" data-tpl="semua">Semua tipe</button>
+          <div class="tplb">
+            <p class="tplh"><b>1. Unduh template sesuai kebutuhan</b><span>Centang tipe soal, isi jumlahnya, lalu unduh. Satu file Word berisi nomor soal berurutan; soal pertama tiap tipe sudah berisi contoh.</span></p>
+            <div class="tplg" id="tplW">
+              ${([["pg", "Pilihan ganda", 20, 1], ["pgk", "PG kompleks", 0, 2], ["bs", "Benar / Salah", 0, 1], ["bst", "Tabel kategori", 0, 2], ["mj", "Menjodohkan", 0, 2], ["isian", "Isian singkat", 5, 2], ["uraian", "Uraian", 5, 5], ["ar", "PG Bahasa Arab", 0, 1]] as Array<[string, string, number, number]>)
+                .map(([k, t, n, pt]) => `<label class="tplr"><input type="checkbox" data-k="${k}"${n ? " checked" : ""}><span>${t}</span><input type="number" min="1" max="100" value="${n || 5}" data-n="${k}" aria-label="Jumlah soal ${t}"><small>soal</small><input type="number" min="0" max="100" step="0.5" value="${pt}" data-p="${k}" aria-label="Poin per soal ${t}"><small>poin</small></label>`).join("")}
+            </div>
+            <div class="row" style="margin:8px 0 0;align-items:center"><button type="button" class="primary" id="tplGo">⬇ Unduh template</button></div>
+            <p class="tplh" style="margin-top:14px"><b>2. Isi soal di Word</b><span>Ganti teks contoh dengan soal Anda. Tulis kunci di baris <b>Jawaban:</b> di bawah setiap soal.</span></p>
+            <p class="tplh"><b>3. Upload file-nya di sini</b><span>Soal dibaca otomatis. Periksa daftar yang muncul, pilih kategori, lalu Simpan.</span></p>
           </div>
           <label class="btn primary" style="margin:12px 0 0">Pilih file Word atau PDF<input type="file" id="upDocFile" accept=".docx,.pdf" hidden></label>
         </div>
@@ -4265,7 +4274,13 @@ Jawaban: B
       .srow .seg button[aria-pressed="true"][data-b="1"] { background: #DC2626; border-color: #DC2626; color: #fff; } .srow .rm { min-height: 40px; min-width: 40px; padding: 0; }
       #catActs { margin-left: auto; display:flex; gap: 6px; align-items:center; flex-wrap: wrap; }
       @media (max-width: 640px) { #catActs { margin-left: 0; width: 100%; justify-content: flex-start; } } .mvbtn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
-      .tplw { display:flex; flex-wrap: wrap; gap: 6px; } .tplw button { min-height: 38px; padding: 6px 12px; font-size: 13.5px; border-radius: 999px; }
+      .tplb { margin: 12px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+      .tplh { margin: 0 0 8px; } .tplh > b { display:block; font-size: 14.5px; } .tplh span { color: var(--mut); font-size: 13.5px; }
+      .tplg { display:grid; gap: 6px; margin: 6px 0 4px; }
+      .tplg .tplr { display:grid !important; grid-template-columns: 22px minmax(0,1fr) 60px auto 56px auto; gap: 6px; align-items:center; font-size: 14px; margin: 0; padding: 4px 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+      .tplr input[type=checkbox] { width: 20px; height: 20px; } .tplr input[type=number] { width: 100%; min-width: 0; min-height: 36px; padding: 4px 6px; text-align: center; } .tplr small { color: var(--mut); font-size: 12.5px; }
+      .tplr:has(input[type=checkbox]:not(:checked)) { opacity: .6; }
+      @media (max-width: 480px) { .tplg .tplr { grid-template-columns: 22px minmax(0,1fr) 56px auto; } .tplr input[data-p], .tplr input[data-p] + small { display:none; } }
       .howbank { background: var(--soft); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; font-size: 14px; }
       .howbank ol { margin: 0; padding-left: 20px; } .howbank li { margin: 3px 0; }
       .bankact { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -4818,26 +4833,50 @@ ${DOC_PARSER_JS}
               : '<p class="hint">Tidak ada teks yang bisa dibaca. Jika PDF berupa hasil scan/foto, ketik ulang di Word atau ekspor dari Word ke PDF.</p>');
         $('upGo').disabled = !rows.length; $('upCatBox').hidden = !rows.length;
       }
-      // Template Word (.docx) dibuat langsung di browser.
-      const TPL = {
-        pg: ['TEMPLATE SOAL PILIHAN GANDA', '', '1. Ibu kota Indonesia adalah …', 'A. Bandung', 'B. Jakarta', 'C. Surabaya', 'D. Medan', 'Jawaban: B', 'Poin: 2', '', '2. Hasil dari 7 × 8 adalah …', 'A. 54', 'B. 56', 'C. 58', 'D. 64', 'Jawaban: B', 'Poin: 2'],
-        pgk: ['TEMPLATE SOAL PILIHAN GANDA KOMPLEKS (jawaban lebih dari satu)', '', '1. Manakah yang termasuk hewan mamalia?', 'A. Kucing', 'B. Ayam', 'C. Paus', 'D. Katak', 'Jawaban: A, C', 'Poin: 3'],
-        bs: ['TEMPLATE SOAL BENAR / SALAH', '', '1. Matahari terbit dari arah timur.', 'Jawaban: Benar', '', '2. Air mendidih pada suhu 50 °C.', 'Jawaban: Salah'],
-        bst: ['TEMPLATE SOAL BENAR / SALAH TABEL (beberapa pernyataan)', '', '1. Tentukan benar atau salah pernyataan berikut.', 'Satuan SI untuk massa adalah kilogram. (B)', 'Watt adalah satuan energi. (S)', 'Kecepatan termasuk besaran vektor. (B)'],
-        mj: ['TEMPLATE SOAL MENJODOHKAN', '', '1. Jodohkan tokoh dengan perannya.', 'Ki Hajar Dewantara -> Bapak Pendidikan Nasional', 'R.A. Kartini -> Pelopor emansipasi perempuan', 'Ir. Soekarno -> Proklamator kemerdekaan'],
-        ar: ['TEMPLATE SOAL BAHASA ARAB', '', '1. مَا مَعْنَى كَلِمَةِ "مَدْرَسَةٌ"؟', 'أ. Rumah', 'ب. Sekolah', 'ج. Masjid', 'د. Pasar', 'الجواب: ب', '', '2. اِخْتَرِ الْكَلِمَةَ الصَّحِيحَةَ: ذَهَبَ ... إِلَى الْمَدْرَسَةِ', 'أ. أَحْمَدُ', 'ب. أَحْمَدَ', 'ج. أَحْمَدِ', 'د. أَحْمَدٌ', 'الجواب: أ', '', '3. اُكْتُبْ تَرْجَمَةَ: "Saya pergi ke pasar"', '(soal tanpa pilihan = uraian)'],
-        isian: ['TEMPLATE SOAL ISIAN SINGKAT DAN URAIAN', '', '1. Ibu kota Jawa Timur adalah …', 'Jawaban: Surabaya', 'Poin: 2', '', '2. Jelaskan proses terjadinya hujan!', 'Poin: 10', '(soal tanpa pilihan dan tanpa jawaban = uraian, dinilai guru)'],
-      };
-      TPL.semua = [].concat(TPL.pg, [''], TPL.pgk.slice(2).map((x) => x.replace(/^1\\\./, '3.')), [''], TPL.bs.slice(2).map((x) => x.replace(/^1\\\./, '4.').replace(/^2\\\./, '5.')), [''], TPL.isian.slice(2).map((x) => x.replace(/^1\\\./, '6.').replace(/^2\\\./, '7.')), [''], TPL.bst.slice(2).map((x) => x.replace(/^1\\\./, '8.')), [''], TPL.mj.slice(2).map((x) => x.replace(/^1\\\./, '9.')));
-      TPL.semua[0] = 'TEMPLATE SOAL CBT YUK (SEMUA TIPE)';
-      document.getElementById('tplW')?.addEventListener('click', async (e) => {
-        const k = e.target.closest('[data-tpl]')?.dataset.tpl; if (!k) return;
+      // Template Word (.docx) dibuat langsung di browser, sesuai tipe dan jumlah soal yang dicentang guru.
+      // Soal pertama tiap tipe berisi contoh; sisanya kerangka bernomor.
+      const TPL_SEC = { pg: 'PILIHAN GANDA', pgk: 'PILIHAN GANDA KOMPLEKS', bs: 'BENAR / SALAH', bst: 'TABEL KATEGORI', mj: 'MENJODOHKAN', isian: 'ISIAN SINGKAT', uraian: 'URAIAN', ar: 'PILIHAN GANDA BAHASA ARAB' };
+      const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+      function tplItem(k, no, first, pt) {
+        const P = pt > 0 ? ['Poin: ' + pt] : [];
+        if (k === 'pg') return first ? [no + '. Ibu kota Indonesia adalah …', 'A. Bandung', 'B. Jakarta', 'C. Surabaya', 'D. Medan', 'Jawaban: B', ...P]
+          : [no + '. Tulis soal nomor ' + no + ' di sini …', 'A. Pilihan A', 'B. Pilihan B', 'C. Pilihan C', 'D. Pilihan D', 'Jawaban: A', ...P];
+        if (k === 'pgk') return first ? [no + '. Manakah yang termasuk hewan mamalia?', 'A. Kucing', 'B. Ayam', 'C. Paus', 'D. Katak', 'Jawaban: A, C', ...P]
+          : [no + '. Tulis soal nomor ' + no + ' di sini (jawaban benar lebih dari satu) …', 'A. Pilihan A', 'B. Pilihan B', 'C. Pilihan C', 'D. Pilihan D', 'Jawaban: A, B', ...P];
+        if (k === 'bs') return first ? [no + '. Matahari terbit dari arah timur.', 'Jawaban: Benar', ...P] : [no + '. Tulis pernyataan nomor ' + no + ' di sini.', 'Jawaban: Benar', ...P];
+        if (k === 'bst') return first ? [no + '. Tentukan sesuai atau tidak sesuai pernyataan berikut dengan teks.', 'Pernyataan pertama yang sesuai. (Sesuai)', 'Pernyataan kedua yang tidak sesuai. (Tidak Sesuai)', 'Pernyataan ketiga yang sesuai. (Sesuai)', ...P]
+          : [no + '. Tentukan benar atau salah pernyataan berikut.', 'Pernyataan pertama. (B)', 'Pernyataan kedua. (S)', 'Pernyataan ketiga. (B)', ...P];
+        if (k === 'mj') return first ? [no + '. Jodohkan tokoh dengan perannya.', 'Ki Hajar Dewantara -> Bapak Pendidikan Nasional', 'R.A. Kartini -> Pelopor emansipasi perempuan', 'Ir. Soekarno -> Proklamator kemerdekaan', ...P]
+          : [no + '. Jodohkan pernyataan berikut.', 'Kiri 1 -> Kanan 1', 'Kiri 2 -> Kanan 2', 'Kiri 3 -> Kanan 3', ...P];
+        if (k === 'isian') return first ? [no + '. Ibu kota Jawa Timur adalah …', 'Jawaban: Surabaya', ...P] : [no + '. Tulis soal isian nomor ' + no + ' di sini …', 'Jawaban: tulis jawaban singkat', ...P];
+        if (k === 'uraian') return first ? [no + '. Jelaskan proses terjadinya hujan!', ...P] : [no + '. Tulis soal uraian nomor ' + no + ' di sini.', ...P];
+        if (k === 'ar') return first ? [no + '. مَا مَعْنَى كَلِمَةِ "مَدْرَسَةٌ"؟', 'أ. Rumah', 'ب. Sekolah', 'ج. Masjid', 'د. Pasar', 'الجواب: ب', ...P]
+          : [no + '. اكتب السؤال هنا', 'أ. ...', 'ب. ...', 'ج. ...', 'د. ...', 'الجواب: أ', ...P];
+        return [];
+      }
+      function tplPick() {
+        const W = document.getElementById('tplW'); if (!W) return [];
+        return [...W.querySelectorAll('input[data-k]')].filter((x) => x.checked).map((x) => { const k = x.dataset.k;
+          return { k, n: Math.max(1, Math.min(100, +W.querySelector('[data-n="' + k + '"]').value || 1)), pt: Math.max(0, +W.querySelector('[data-p="' + k + '"]').value || 0) }; });
+      }
+      function tplLines(pick) {
+        const L = ['SOAL UJIAN', 'Ganti teks contoh dengan soal Anda. Kunci ditulis di baris Jawaban: di bawah setiap soal.', ''];
+        let no = 0;
+        pick.forEach((s, si) => { L.push(ROMAN[si] + '. ' + TPL_SEC[s.k]);
+          for (let j = 0; j < s.n; j++) { no++; L.push(...tplItem(s.k, no, j === 0, s.pt), ''); } });
+        return L;
+      }
+      const tplCount = () => { const n = tplPick().reduce((a, s) => a + s.n, 0); const g = document.getElementById('tplGo'); if (g) { g.disabled = !n; g.textContent = '⬇ Unduh template (' + n + ' soal)'; } };
+      document.getElementById('tplW')?.addEventListener('input', tplCount); tplCount();
+      document.getElementById('tplGo')?.addEventListener('click', async () => {
+        const pick = tplPick(); if (!pick.length) { toast('Centang minimal satu tipe soal.', 'err'); return; }
+        const lines = tplLines(pick), k = pick.map((s) => s.k + s.n).join('-');
         try {
           await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', () => window.JSZip);
           const x = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
           const isAr = (t) => /[\\u0600-\\u06FF]/.test(t);
-          const para = TPL[k].map((t, i) => '<w:p>' + (i === 0 ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : isAr(t) ? '<w:pPr><w:bidi/></w:pPr>' : '') + '<w:r>' +
-            (i === 0 || /^Jawaban:|^الجواب/.test(t) ? '<w:rPr><w:b/>' + (isAr(t) ? '<w:rtl/><w:sz w:val="32"/><w:szCs w:val="32"/>' : '') + '</w:rPr>' : isAr(t) ? '<w:rPr><w:rtl/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>' : '') +
+          const para = lines.map((t, i) => '<w:p>' + (i === 0 ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : isAr(t) ? '<w:pPr><w:bidi/></w:pPr>' : '') + '<w:r>' +
+            (i === 0 || /^Jawaban:|^الجواب/.test(t) || ROMAN.some((r) => t.startsWith(r + '. ')) ? '<w:rPr><w:b/>' + (isAr(t) ? '<w:rtl/><w:sz w:val="32"/><w:szCs w:val="32"/>' : '') + '</w:rPr>' : isAr(t) ? '<w:rPr><w:rtl/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>' : '') +
             '<w:t xml:space="preserve">' + x(t) + '</w:t></w:r></w:p>').join('');
           const zip = new window.JSZip();
           zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');

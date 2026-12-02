@@ -1021,7 +1021,8 @@ student.get("/s/take/:sid", async (c) => {
     const s = await tx`
       select es.id, es.status, es.deadline_at, es.question_order,
              es.violation_count, es.paused_at, es.lock_count,
-             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev, e.hemat,
+             e.title, e.anticheat_level, e.lock_after_violations, e.content_rev, e.hemat, e.hemat_auto,
+             (select count(*) from students st join exam_classes ec on ec.class_id = st.class_id where ec.exam_id = es.exam_id and st.active) as peserta,
              (select logo_key is not null from schools where id = es.school_id) as has_logo
       from exam_sessions es join exams e on e.id = es.exam_id
       where es.id = ${sessionId} and es.student_id = ${stu.uid}`;
@@ -1088,7 +1089,8 @@ student.get("/s/take/:sid", async (c) => {
       violations: sess.violation_count, locks: (sess as unknown as { lock_count: number }).lock_count,
       paused_at: (sess as unknown as { paused_at: string | null }).paused_at,
       rev: Number((sess as unknown as { content_rev: number }).content_rev) || 0,
-      hemat: !!(sess as unknown as { hemat: unknown }).hemat,
+      // Hemat menyala bila dinyalakan guru, atau otomatis karena peserta >= 300 (kecuali guru memilih Mati).
+      hemat: !!(sess as unknown as { hemat: unknown }).hemat || (!!(sess as unknown as { hemat_auto: unknown }).hemat_auto && Number((sess as unknown as { peserta: number }).peserta) >= 300),
     };
   });
   if (!data) return c.notFound();
