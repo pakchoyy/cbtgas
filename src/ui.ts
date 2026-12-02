@@ -355,15 +355,17 @@ export const SHARED_CSS = `
   .brand .logo { width:32px; height:32px; flex:0 0 auto; }
 
   /* Footer publik */
-  .site-foot { background: var(--surface); border-top: 1px solid var(--line); color: var(--mut); margin-top: 56px; }
-  .sf-in { max-width: 1040px; margin: 0 auto; padding: 36px 20px 20px; display:grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 24px; }
+  /* Footer biru (warna merek), teks putih. */
+  .site-foot { background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #0B1033)); color: rgba(255,255,255,.82); margin-top: 56px; }
+  .site-foot .brand, .site-foot .brand b { color: #fff; } .site-foot .logo path { stroke: #fff; } .site-foot .logo circle { fill: #fff; }
+  .sf-in { max-width: 1040px; margin: 0 auto; padding: 40px 20px 24px; display:grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 24px; }
   .sf-brand p { font-size:14px; margin: 10px 0 0; max-width: 36ch; }
-  .sf-col .sf-h { color: var(--fg); font-size:14px; font-weight: 700; margin: 4px 0 8px; }
-  .sf-col a { display:flex; align-items:center; min-height: 44px; color: var(--mut); text-decoration:none; font-size:14px; padding: 2px 0; line-height: 1.35; }
-  .sf-col a:focus-visible, .sf-bot a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
-  .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; }
-  .sf-col a:hover { color: var(--brand); }
-  .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; }
+  .sf-col .sf-h { color: #fff; font-size:14px; font-weight: 700; margin: 4px 0 8px; }
+  .sf-col a { display:flex; align-items:center; min-height: 44px; color: rgba(255,255,255,.85); text-decoration:none; font-size:14px; padding: 2px 0; line-height: 1.35; }
+  .sf-col a:focus-visible, .sf-bot a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 6px; }
+  .sf-bot a { display:inline-flex; align-items:center; gap: 4px; min-height: 44px; padding: 0 4px; color: #fff !important; }
+  .sf-col a:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .sf-bot { max-width:1040px; margin:0 auto; padding: 14px 20px 22px; border-top: 1px solid rgba(255,255,255,.18); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; }
   @media (max-width: 640px) { .sf-in { grid-template-columns: auto 1fr; column-gap: 36px; padding-top: 28px; } .sf-brand { grid-column: 1 / -1; } }
 
   /* Kartu folder (kategori soal, kelas) */

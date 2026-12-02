@@ -690,13 +690,14 @@ pages.get("/", async (c) => {
       .stats b { display:block; font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -.03em; color: var(--fg); font-variant-numeric: tabular-nums; }
       .stats span { color: var(--mut); font-size: 14px; }
       @media (max-width: 640px) { .stats { grid-template-columns: 1fr; gap: 8px; } .stats div { display:flex; align-items:baseline; gap: 10px; padding: 14px 16px; } .stats b { font-size: 24px; } }
-      .how { margin: 0 0 48px; padding: clamp(20px, 4vw, 36px); border-radius: 24px; background: var(--surface); border: 1px solid var(--line); }
-      .how h2 { margin: 0 0 18px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; }
+      .how { margin: 0 0 48px; padding: clamp(22px, 4vw, 40px); border-radius: 24px; color: #fff; background: radial-gradient(600px 300px at 100% 0%, rgba(255,255,255,.14), transparent 60%), linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #0B1033)); box-shadow: 0 24px 48px -28px color-mix(in srgb, var(--brand) 80%, transparent); }
+      .how h2 { color: #fff; margin: 0 0 18px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; }
       .how ol { list-style: none; padding: 0; margin: 0 0 22px; display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: st; }
       .how li { counter-increment: st; display:flex; flex-direction:column; gap: 6px; }
-      .how li::before { content: counter(st); width: 34px; height: 34px; border-radius: 50%; display:grid; place-items:center; font-weight: 800; color: var(--brand); background: var(--soft); margin-bottom: 4px; }
-      .how li b { font-size: 16.5px; } .how li span { color: var(--mut); font-size: 14.5px; line-height: 1.55; }
-      .how .btn { min-height: 48px; padding: 0 24px; }
+      .how li::before { content: counter(st); width: 36px; height: 36px; border-radius: 50%; display:grid; place-items:center; font-weight: 800; color: var(--brand); background: #fff; margin-bottom: 4px; }
+      .how li b { font-size: 16.5px; color: #fff; } .how li span { color: rgba(255,255,255,.85); font-size: 14.5px; line-height: 1.55; }
+      .how .btn { min-height: 48px; padding: 0 24px; background: #fff; color: var(--brand); border-color: #fff; box-shadow: none; }
+      .how .btn:hover { background: rgba(255,255,255,.9); }
       @media (max-width: 720px) { .how ol { grid-template-columns: 1fr; } }
       .mock .chip .ok { color: #16A34A; font-weight: 800; }
       .shots { margin: 0 0 44px; } .shots h2 { margin: 0 0 4px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; } .shots > p { margin: 0 0 18px; }
@@ -705,7 +706,9 @@ pages.get("/", async (c) => {
       .shrow img { width: 100%; height: auto; aspect-ratio: 1 / 2; object-fit: cover; object-position: top; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 20px 40px -24px rgba(15,23,42,.35); background: var(--surface); }
       .shrow figcaption { margin-top: 12px; font-size: 14.5px; color: var(--mut); } .shrow figcaption b { display:block; color: var(--fg); font-size: 16px; margin-bottom: 2px; }
       @media (max-width: 720px) { .shrow { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; } .shrow figure { scroll-snap-align: start; } }
-      .faq { margin: 48px 0 40px; max-width: 820px; } .faq h2 { margin: 0 0 14px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; }
+      .faq { margin: 56px 0 48px; display:grid; grid-template-columns: .8fr 1.2fr; gap: 32px; align-items: start; }
+      .faq-l { position: sticky; top: 24px; } .faq-l h2 { margin: 0 0 10px; font-size: clamp(24px, 3vw, 32px); letter-spacing: -.02em; line-height: 1.15; } .faq-l p { color: var(--mut); margin: 0 0 16px; } .faq-l .btn { min-height: 46px; }
+      @media (max-width: 820px) { .faq { grid-template-columns: 1fr; gap: 14px; } .faq-l { position: static; } }
       .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; margin: 0 0 10px; }
       .faq summary { cursor: pointer; list-style: none; padding: 16px 48px 16px 18px; font-weight: 700; font-size: 16px; position: relative; min-height: 44px; }
       .faq summary::-webkit-details-marker { display: none; }
@@ -713,10 +716,6 @@ pages.get("/", async (c) => {
       .faq details[open] summary::after { content: "–"; }
       .faq summary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 16px; }
       .faq details p { margin: 0; padding: 0 18px 16px; color: var(--mut); line-height: 1.6; }
-      .endcta { text-align: center; margin: 0 0 48px; padding: clamp(28px, 5vw, 48px) 20px; border-radius: 24px; color: #fff;
-        background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #1E1B4B)); }
-      .endcta h2 { margin: 0 0 8px; font-size: clamp(24px, 3.4vw, 32px); color: #fff; letter-spacing: -.02em; } .endcta p { margin: 0 auto 20px; max-width: 520px; opacity: .92; }
-      .endcta .cta { justify-content: center; } .endcta .btn.primary { background: #fff; color: var(--brand); border-color: #fff; } .endcta .btn:not(.primary) { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
       .mock { position: relative; }
       .mock .win { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 30px 80px rgba(15,23,42,.14); padding: 18px; }
       .mock .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom: 14px; font-weight: 700; font-size: 14px; }
@@ -737,7 +736,8 @@ pages.get("/", async (c) => {
       .topin svg { width: 18px; height: 18px; fill:none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
       .feats { display:grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 8px 0 24px; }
       .feat { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); }
-      .feat svg { width: 36px; height: 36px; padding: 8px; border-radius: 10px; background: var(--soft); color: var(--brand); fill:none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .feat:nth-child(1) svg { --ic: #16A34A; } .feat:nth-child(2) svg { --ic: #DC2626; } .feat:nth-child(3) svg { --ic: #2563EB; } .feat:nth-child(4) svg { --ic: #D97706; }
+      .feat svg { width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: color-mix(in srgb, var(--ic, var(--brand)) 14%, transparent); color: var(--ic, var(--brand)); fill:none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
       .feat h3 { margin: 12px 0 4px; font-size: 15px; } .feat p { margin: 0; font-size: 14px; color: var(--mut); }
       @media (max-width: 860px) { .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 16px; } .feats { grid-template-columns: 1fr 1fr; } .mock .chip.c1 { left: 8px; } .mock .chip.c2 { right: 8px; } }
       @media (max-width: 480px) { .feats { grid-template-columns: 1fr; } }
@@ -806,13 +806,8 @@ pages.get("/", async (c) => {
       <div class="feat"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></svg><h3>Bisa di HP</h3><p>Pasang seperti aplikasi. Jawaban tetap aman walau sinyal putus.</p></div>
     </section>
     <section class="faq" aria-labelledby="faqH">
-      <h2 id="faqH">Pertanyaan yang sering ditanyakan</h2>
-      ${HOME_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}
-    </section>
-    <section class="endcta">
-      <h2>Siap mencoba di sekolah Anda?</h2>
-      <p>Daftar dengan akun Google, lalu impor siswa dan soal Anda. Kalau bingung, kami bantu lewat WhatsApp.</p>
-      <div class="cta"><a class="btn primary" href="/masuk">Daftarkan sekolah</a><a class="btn" href="/demo">Coba ujian demo</a></div>
+      <div class="faq-l"><h2 id="faqH">Pertanyaan yang sering ditanyakan</h2><p>Belum menemukan jawabannya? Tanya langsung ke admin lewat WhatsApp.</p><a class="btn" href="${HELP_WA}" target="_blank" rel="noopener">Chat admin</a></div>
+      <div class="faq-r">${HOME_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
     </section>
     <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }).replace(/</g, "\\u003c")}</script>
   `, {
