@@ -263,6 +263,11 @@ export const SHARED_CSS = `
   main a:not(.btn) { color: var(--brand); text-decoration: none; font-weight: 500; }
   @media (hover: hover) { main a:not(.btn):hover { text-decoration: underline; } }
   * { -webkit-tap-highlight-color: transparent; }
+  body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  /* Ketuk langsung tanpa jeda zoom ketuk-ganda di HP. */
+  a, button, .btn, input, select, textarea, label, summary { touch-action: manipulation; }
+  h1, h2, h3 { text-wrap: balance; } p, li { text-wrap: pretty; }
+  dialog { overscroll-behavior: contain; }
   h1 { font-size: clamp(22px, 2.6vw, 28px); line-height: 1.2; letter-spacing: -.02em; font-weight: 800; margin: 0 0 6px; }
   h2 { font-size: 17px; line-height: 1.3; letter-spacing: -.01em; font-weight: 700; margin: 0 0 12px; }
   h3 { font-size: 15px; font-weight: 700; }
@@ -283,19 +288,19 @@ export const SHARED_CSS = `
   textarea { min-height: 0; }
   input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: none; }
-  @media (hover: hover) { input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent); } }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
   input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; accent-color: var(--brand); }
   label:has(> input[type=checkbox]) { display:flex; align-items:center; gap:10px; font-weight:500; min-height:44px; margin:6px 0 0; }
 
   button, .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height: 42px; padding: 9px 16px;
          border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg);
          font: inherit; font-size: 14px; font-weight: 600; cursor:pointer; text-decoration:none; white-space: nowrap;
-         transition: background .15s, border-color .15s; }
+         transition: background-color .15s, border-color .15s, transform .12s cubic-bezier(.2,0,0,1); }
   button > svg.bi, .btn > svg.bi { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
   button:hover, .btn:hover { border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
   button:focus, .btn:focus, a:focus, summary:focus { outline: none; }
-  @media (hover: hover) { button:focus-visible, .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: 2px; } }
-  button:active, .btn:active { transform: scale(.98); }
+  button:focus-visible, .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent); outline-offset: 2px; }
+  button:active:not(:disabled), .btn:active { transform: scale(.96); }
   button:disabled { opacity: .5; cursor: not-allowed; }
   button.primary, .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink);
          box-shadow: 0 1px 2px rgba(15,23,42,.08), 0 4px 12px color-mix(in srgb, var(--brand) 28%, transparent); }
