@@ -14,6 +14,7 @@ import { sendEmail, inviteEmail, pinNotifyEmail } from "./email";
 function esc2(s: string): string { return s.replace(/[&<>"']/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[ch]!)); }
 import { audit, actorFromSession } from "./audit";
 import { distractorRows, itemRows } from "./analytics";
+import { loadResults, aggregateResults } from "./results";
 import { BRAND_COLORS, schoolYear, kindLabel } from "./ui";
 import { type RawScore, detailRows, rekapSheets, toCsv, toXlsx, fileName } from "./rekap";
 import { createSession, finalizeSession, writeScore } from "./scoring";
@@ -1770,6 +1771,84 @@ api.post("/api/reviews", async (c) => {
     return { id: (ins[0] as { id: string }).id, updated: false };
   });
   return c.json({ ok: true, ...r });
+});
+
+// ===== Hasil ujian (analitik) =====
+// Simpan KKM ujian di scoring_config.kkm (dibaca halaman Hasil).
+api.post("/api/exams/:id/kkm", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "forbidden" }, 403);
+  const id = c.req.param("id");
+  const b = await c.req.json().catch(() => null) as null | { kkm?: number };
+  const kkm = Math.round(Number(b?.kkm));
+  if (!Number.isFinite(kkm) || kkm < 0 || kkm > 100) return c.json({ error: "KKM harus angka 0 sampai 100." }, 400);
+  const sql = connectDb(c.env);
+  const ok = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const r = await tx`select scoring_config from exams where id = ${id}`;
+    if (!r.length) return false;
+    const raw = (r[0] as { scoring_config: unknown }).scoring_config;
+    const cfg = typeof raw === "string" ? JSON.parse(raw || "{}") : (raw ?? {});
+    await tx`update exams set scoring_config = ${JSON.stringify({ ...cfg, kkm })} where id = ${id}`;
+    return true;
+  });
+  return ok ? c.json({ ok: true, kkm }) : c.json({ error: "Ujian tidak ditemukan." }, 404);
+});
+
+// Draf ujian remedial: soal yang paling banyak salah dijawab siswa di bawah KKM, kelas peserta sama.
+api.post("/api/exams/:id/remedial", async (c) => {
+  const s = getSess(c);
+  if (s.role === "proctor") return c.json({ error: "forbidden" }, 403);
+  const id = c.req.param("id");
+  const sql = connectDb(c.env);
+  const out = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, async (tx) => {
+    const raw = await loadResults(tx, id);
+    if (!raw.exam) return { error: "Ujian tidak ditemukan." };
+    const r = aggregateResults(raw);
+    if (!r.remedialQuestionIds.length) return { error: "Belum ada soal yang bisa dijadikan remedial." };
+    const ex = await tx`select kind, duration_minutes from exams where id = ${id}`;
+    const e0 = ex[0] as { kind: string; duration_minutes: number };
+    const ins = await tx`insert into exams (school_id, creator_id, title, kind, duration_minutes, status)
+      values (${s.sid}, ${s.uid}, ${("Remedial: " + raw.exam.title).slice(0, 200)}, ${e0.kind}, ${e0.duration_minutes}, 'draft') returning id`;
+    const examId = (ins[0] as { id: string }).id;
+    const qs = r.remedialQuestionIds.map((qid, i) => ({ exam_id: examId, question_id: qid, school_id: s.sid, position: i + 1 }));
+    const cls = raw.classes.map((k) => ({ exam_id: examId, class_id: k.id, school_id: s.sid }));
+    await atomic(tx, [
+      (q) => q`insert into exam_questions ${q(qs, "exam_id", "question_id", "school_id", "position")}`,
+      ...(cls.length ? [(q: typeof tx) => q`insert into exam_classes ${q(cls, "exam_id", "class_id", "school_id")}`] : []),
+    ]);
+    await audit(tx, actorFromSession(s), "exam.remedial", "exam", examId, { from: id, questions: qs.length });
+    return { exam_id: examId, questions: qs.length };
+  }).catch((e) => ({ error: (e as Error).message }));
+  if ("error" in out) return c.json(out, 400);
+  return c.json(out);
+});
+
+// Excel hasil ujian: lembar Rekap nilai + Analisis butir soal (+ Kategori). ?kelas=<id> membatasi ke satu kelas.
+api.get("/api/exams/:id/results.xlsx", async (c) => {
+  const s = getSess(c);
+  const id = c.req.param("id");
+  const sql = connectDb(c.env);
+  const raw = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) => loadResults(tx, id));
+  if (!raw.exam) return c.json({ error: "Ujian tidak ditemukan." }, 404);
+  const r = aggregateResults(raw, { classId: c.req.query("kelas") || null });
+  const ST: Record<string, string> = { selesai: "Selesai", mengerjakan: "Mengerjakan", terkunci: "Terkunci", belum: "Belum mulai" };
+  const pc = (x: number | null) => (x === null ? null : Math.round(x * 1000) / 10);
+  const rekapRows: (string | number | null)[][] = [
+    [raw.exam.title], [`KKM ${r.kkm} · Rata-rata ${r.kpi.avg ?? "-"} · Tuntas ${r.kpi.passed} dari ${r.kpi.scored} siswa · Selesai ${r.counts.done} dari ${r.counts.participants}`], [],
+    ["No", "Nama", "Username", "Kelas", "Status", "Nilai", "Keterangan", "Benar", "Salah", "Kosong", "Durasi (menit)"],
+    ...[...r.students].sort((a, b) => a.class_name.localeCompare(b.class_name, "id") || a.name.localeCompare(b.name, "id")).map((x, i) => [
+      i + 1, x.name, x.username, x.class_name, ST[x.status], x.score,
+      x.score === null ? null : x.score < r.kkm ? "Remedial" : "Tuntas",
+      x.status === "selesai" ? x.benar : null, x.status === "selesai" ? x.salah : null, x.status === "selesai" ? x.kosong : null, x.minutes]),
+  ];
+  const itemRowsX: (string | number | null)[][] = [
+    ["No soal", "Kategori", "Tipe", "Dijawab", "Benar", "Kosong", "% benar", "Keterangan", "Soal"],
+    ...r.items.map((x) => [x.no, x.category, x.type, x.n, x.correct, x.empty, pc(x.pct), x.hard ? "Perlu dicek (< 30% benar)" : null, x.text.slice(0, 500)]),
+  ];
+  const catRows: (string | number | null)[][] = [["Kategori / materi", "Jawaban", "Benar", "% benar"], ...r.categories.map((x) => [x.name, x.total, x.correct, pc(x.pct)])];
+  const safe = raw.exam.title.replace(/[^\w-]+/g, "-").slice(0, 60);
+  return new Response(toXlsx([{ name: "Rekap nilai", rows: rekapRows }, { name: "Analisis butir soal", rows: itemRowsX }, { name: "Per materi", rows: catRows }]) as unknown as BodyInit, {
+    headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="hasil-${safe}.xlsx"` } });
 });
 
 api.post("/api/exams", async (c) => {

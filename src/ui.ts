@@ -225,7 +225,7 @@ export const SHARED_CSS = `
     --brand: #2563EB;      /* diganti per sekolah lewat /brand.css */
     --brand-ink: #FFFFFF;  /* teks di atas warna merek */
     --ink: #0F172A;
-    --fg: #0F172A; --mut: #64748B;
+    --fg: #0F172A; --mut: #5B6B80; /* 4.9:1 di atas latar #F5F7FB (sebelumnya 4.43:1) */
     --paper: #F5F7FB; --surface: #FFFFFF; --line: #E4E8F0;
     --ok: #16A34A; --danger: #DC2626;
     --soft: color-mix(in srgb, var(--brand) 9%, var(--surface));

@@ -12,6 +12,8 @@ import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
 import { PROMO_JS } from "./promo";
 import { SHOTS } from "./shots";
+import { loadResults, aggregateResults } from "./results";
+import { resultsBody, RESULTS_CSS } from "./results-page";
 import { SHARED_CSS, LOGO, LOGO_MARK, SITE_FOOTER, INSTALL_SHEET, UI_JS, FMT_JS, fracHtml, keepSpaces, ltrLabels, FRAC_CSS, ICON_EDIT, ICON_DEL, APP_NAME, BRAND_COLORS, brandHex, kindLabel, FEEDBACK_WA, HELP_WA, WA_NUMBER, GROUP_OR_HELP, WA_DISPLAY, schoolYear, seoTags, SOFTWARE_JSON_LD } from "./ui";
 
 export const pages = new Hono<{ Bindings: AuthBindings & { APP_ENV: string } }>();
@@ -183,7 +185,7 @@ ${FMT_JS}
   .scrim { position: fixed; inset: 0; background: rgba(15,23,42,.16); z-index: 55; }
   body.app main { min-height: 100dvh; display: flex; flex-direction: column; }
   body.app main > * { flex-shrink: 0; }
-  .app-foot { color:var(--mut); font-size:13px; text-align:center; margin-top:auto; padding-top: 32px; }
+  .app-foot { color: color-mix(in srgb, var(--fg) 72%, var(--paper)); font-size:13px; text-align:center; margin-top:auto; padding-top: 32px; }
   .app-foot a { color: var(--fg); font-weight: 600; }
 
   /* Kepala halaman + tombol tambah yang membuka formulir */
@@ -252,8 +254,10 @@ ${FMT_JS}
 <link rel="stylesheet" href="/brand.css">
 </head>
 <body class="${opts.nav === false ? "public" : "app"}">
+<a class="skip" href="#isi">Lewati ke isi</a>
+<style>.skip { position:absolute; left: 12px; top: -60px; z-index: 200; background: var(--surface); color: var(--fg); padding: 10px 14px; border-radius: 10px; box-shadow: var(--shadow); font-weight: 700; } .skip:focus { top: 12px; } main:focus { outline: none; }</style>
 ${opts.nav === false ? "" : sidebar(opts.role ?? "")}
-<main>
+<main id="isi" tabindex="-1">
 ${body}
 ${opts.nav === false ? "" : `<footer class="app-foot">${APP_NAME} · <a href="/privasi">Privasi</a> · <a href="/syarat">Syarat</a></footer>`}
 </main>
@@ -1093,8 +1097,8 @@ pages.get("/app", async (c) => {
   if (!sess) return c.redirect("/");
   const sql = connectDb(c.env);
   // Query dikirim sekaligus (pipelined) dalam satu transaksi, bukan satu per satu.
-  const [school, n, live, recent, owner, dcls] = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
-    const [sc, cnt, lv, rc, ow, cl] = await Promise.all([tx`select name, code, level from schools where id = ${sess.sid}`, tx`select
+  const [school, n, live, recent, owner, dcls, me, recentRes, recentScores] = await withTenant(sql, { schoolId: sess.sid, role: sess.role, userId: sess.uid }, async (tx) => {
+    const [sc, cnt, lv, rc, ow, cl, me, rx] = await Promise.all([tx`select name, code, level from schools where id = ${sess.sid}`, tx`select
         (select count(*) from classes)::int as classes,
         (select count(*) from students where active)::int as students,
         (select count(*) from questions)::int as questions,
@@ -1113,8 +1117,17 @@ pages.get("/app", async (c) => {
       tx`select id, title, status, starts_at from exams
       where status in ('draft','scheduled') order by coalesce(starts_at, created_at) limit 4`,
       tx`select 1 from system_owners where email = ${sess.email.toLowerCase()}`,
-      tx`select id, name from classes order by name`]);
-    return [sc[0] as { name: string; code: string; level: string } | undefined, cnt[0], lv, rc, ow.length > 0, cl] as const;
+      tx`select id, name from classes order by name`,
+      tx`select name, email from users where id = ${sess.uid}`,
+      // Ujian terakhir yang sudah ada hasilnya (untuk ringkasan lintas ujian).
+      tx`select e.id, e.title, e.scoring_config,
+          (select count(*) from exam_sessions s where s.exam_id = e.id and s.status in ('submitted','expired')) as done,
+          (select max(s.finished_at) from exam_sessions s where s.exam_id = e.id) as last_at
+        from exams e where exists (select 1 from exam_sessions s where s.exam_id = e.id and s.status in ('submitted','expired'))
+        order by last_at desc limit 3`]);
+    const ids = (rx as unknown as Array<{ id: string }>).map((x) => x.id);
+    const scs = ids.length ? await tx`select exam_id, final_score from scores where exam_id in ${tx(ids)} and final_score is not null` : [];
+    return [sc[0] as { name: string; code: string; level: string } | undefined, cnt[0], lv, rc, ow.length > 0, cl, me[0], rx, scs] as const;
   });
   const k = n as { classes: number; students: number; questions: number; exams: number; published: number;
     online: number; week_submits: number; avg_score: string };
@@ -1146,6 +1159,18 @@ pages.get("/app", async (c) => {
       <a class="btn" href="/app/exams/${esc(e.id)}/live">Pantau</a>
     </div>`).join("") || `<div class="empty">Belum ada ujian yang sedang dibuka.<br><a class="btn" style="margin-top:12px" href="/app/exams">Lihat semua ujian</a></div>`;
 
+  const meRow = me as { name: string | null; email: string } | undefined;
+  const teacher = (meRow?.name && meRow.name.trim()) || (meRow?.email ?? sess.email).split("@")[0];
+  const loginUrl = new URL(c.req.url).origin + "/s/login";
+  const sByExam = new Map<string, number[]>();
+  for (const r of recentScores as unknown as Array<{ exam_id: string; final_score: unknown }>) { const v = Number(r.final_score); if (!Number.isFinite(v)) continue; const a = sByExam.get(r.exam_id) ?? []; a.push(v); sByExam.set(r.exam_id, a); }
+  const lastRes = (recentRes as unknown as Array<{ id: string; title: string; scoring_config: unknown; done: unknown }>).map((x) => {
+    let cfg: { kkm?: unknown } = {}; try { cfg = typeof x.scoring_config === "string" ? JSON.parse(x.scoring_config || "{}") : (x.scoring_config as object) ?? {}; } catch (_) { /* */ }
+    const kkm = Number.isFinite(Number(cfg.kkm)) ? Number(cfg.kkm) : 75, sc = sByExam.get(x.id) ?? [];
+    const passed = sc.filter((v) => v >= kkm).length;
+    return { id: x.id, title: x.title, done: Number(x.done), kkm, scored: sc.length, passed, remedial: sc.length - passed,
+      avg: sc.length ? Math.round((sc.reduce((a, b) => a + b, 0) / sc.length) * 10) / 10 : null };
+  });
   type R = { id: string; title: string; status: string; starts_at: string | null };
   const upcoming = (recent as unknown as R[]).map((e) => `
     <div class="live-row"><span class="txt"><b>${esc(e.title)}</b><br><span class="muted">${e.status === "draft" ? "Draf, belum dijadwalkan" : `Dibuka ${e.starts_at ? new Date(e.starts_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }) : ""}`}</span></span>
@@ -1155,16 +1180,19 @@ pages.get("/app", async (c) => {
     ${owner ? `<a class="card" href="/owner" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit;padding:14px 20px"><span><b>Pemantauan layanan</b> <span class="muted">· lihat semua sekolah uji coba</span></span><span>→</span></a>` : ""}
     <section class="dhero">
       <p class="dh-eyebrow">${new Date(Date.now() + 7 * 3600_000).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</p>
-      <h1>${esc(school?.name ?? "Sekolah")}</h1>
-      <p class="dh-sub">Siswa masuk di <b>${esc(new URL(c.req.url).host)}/s/login</b></p>
-      <div class="dh-stats">
-        <div><b><span class="ldot"></span>${k.online}</b><span>sedang ujian</span></div>
-        <div><b>${(live as unknown as L[]).length}</b><span>ujian dibuka</span></div>
-        <div><b>${k.students}</b><span>siswa</span></div>
-        <div><b>${k.avg_score}</b><span>rata-rata nilai</span></div>
-      </div>
+      <h1>Halo, ${esc(teacher)}</h1>
+      <p class="dh-sub">${esc(school?.name ?? "Sekolah")}</p>
+      <div class="dh-link"><span>Link login siswa</span><code>${esc(loginUrl)}</code>
+        <button type="button" data-copy="${esc(loginUrl)}">Salin</button>
+        <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Silakan masuk ujian di ${loginUrl} memakai username dan PIN dari kartu login.`)}">Bagikan ke WhatsApp</a></div>
       <a class="btn dh-cta" href="/app/exams/new">+ Buat ujian baru</a>
     </section>
+    ${lastRes.length ? `<section class="card dlast" aria-labelledby="dlH"><h2 id="dlH">Hasil ujian terakhir</h2>
+      ${lastRes.map((x, i) => `<a class="dl-row${i === 0 ? " first" : ""}" href="/app/exams/${esc(x.id)}/results"><span class="dl-t"><b>${esc(x.title)}</b><span>${x.done} siswa selesai · KKM ${x.kkm}</span></span>
+        <span class="dl-n"><b>${x.avg === null ? "–" : x.avg.toLocaleString("id-ID", { maximumFractionDigits: 1 })}</b><span>rata-rata</span></span>
+        <span class="dl-n"><b>${x.scored ? `${x.passed}/${x.scored}` : "–"}</b><span>tuntas</span></span>${x.remedial ? `<span class="rb warn">${x.remedial} remedial</span>` : ""}<span class="chev" aria-hidden="true">›</span></a>`).join("")}
+    </section>` : ""}
+    <script>document.addEventListener('click', async (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link disalin.', 'ok'); } catch (_) { toast('Salin manual: ' + b.dataset.copy); } });</script>
 
     ${runCards ? `<h2 class="runh">Ujian berlangsung sekarang</h2><div class="runs">${runCards}</div>` : ""}
     <div class="quick">
@@ -1184,13 +1212,22 @@ pages.get("/app", async (c) => {
 
     <style>
       .dhero { position: relative; overflow: hidden; color: #fff; border-radius: 24px; padding: 22px 22px 20px; margin-bottom: 14px;
-               background: radial-gradient(420px 200px at 100% 0%, rgba(255,255,255,.18), transparent 60%), linear-gradient(140deg, var(--brand), color-mix(in srgb, var(--brand) 60%, #0F172A)); }
+               background: var(--brand); }
       .dhero h1 { color: #fff; margin: 2px 0 2px; font-size: clamp(22px, 5vw, 30px); }
-      .dh-eyebrow { margin: 0; font-size: 13px; opacity: .8; } .dh-sub { margin: 0; font-size: 13.5px; opacity: .85; } .dh-sub b { color: #fff; }
+      .dh-eyebrow { margin: 0; font-size: 13px; } .dh-sub { margin: 0; font-size: 14px; } .dh-sub b { color: #fff; }
       .dh-stats { display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0; }
       .dh-stats div { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); border-radius: 14px; padding: 10px 12px; }
       .dh-stats b { display:flex; align-items:center; gap: 6px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; } .dh-stats span { font-size: 12px; opacity: .85; }
-      .ldot { width: 8px; height: 8px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 0 3px rgba(74,222,128,.3); }
+      .dh-link { display:flex; flex-wrap: wrap; gap: 8px; align-items:center; margin: 14px 0; }
+      .dh-link span { width: 100%; font-size: 13px; } .dh-link code { background: rgba(0,0,0,.22); border: 0; color: #fff; font-size: 14px; padding: 10px 12px; }
+      .dh-link button, .dh-link .btn { min-height: 44px; background: transparent; color: #fff; border-color: rgba(255,255,255,.55); }
+      .dlast h2 { margin-bottom: 6px; }
+      .dl-row { display:flex; align-items:center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--fg); min-height: 44px; }
+      .dl-row.first { border-top: 0; } .dl-t { flex: 1; min-width: 0; } .dl-t b { display:block; overflow:hidden; text-overflow: ellipsis; white-space: nowrap; } .dl-t span, .dl-n span { font-size: 12.5px; color: var(--mut); }
+      .dl-n { display:flex; flex-direction:column; align-items:flex-end; } .dl-n b { font-variant-numeric: tabular-nums; font-size: 17px; }
+      .dlast .rb { display:inline-flex; font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; color: #9A3412; background: #FFEDD5; white-space: nowrap; }
+      :root[data-theme="dark"] .dlast .rb { color: #FDBA74; background: #431407; }
+      @media (max-width: 560px) { .dl-row { flex-wrap: wrap; gap: 6px 14px; } .dl-t { flex-basis: 100%; } }
       .dh-cta { width: 100%; min-height: 52px; background: #fff; color: #0F172A; border-color: #fff; font-size: 16px; }
       @media (max-width: 560px) { .dh-stats { grid-template-columns: 1fr 1fr; } }
       .quick { display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
@@ -1676,12 +1713,13 @@ pages.get("/app/exams", async (c) => {
   type Ex = { id: string; title: string; kind: string; duration_minutes: number; status: string; qc: number; cc: number };
   const ST: Record<string, string> = { draft: "Draf", scheduled: "Terjadwal", open: "Dibuka", closed: "Selesai" };
   const all = exams as unknown as Ex[];
-  const list = all.map((e) => `<a class="lrow ex" href="/app/exams/${esc(e.id)}">
+  const list = all.map((e) => `<div class="lrow-w"><a class="lrow ex" href="/app/exams/${esc(e.id)}">
     <span class="ei">${icon("M9 4h6v3H9zM7 5H5v16h14V5h-2M9 13l2 2 4-4")}</span>
     <span class="lt"><b>${esc(e.title)}</b><span>${esc(kindLabel(e.kind))} · ${e.duration_minutes} menit · ${e.qc} soal · ${e.cc} kelas</span></span>
     <span class="pill ${esc(e.status)}">${ST[e.status] ?? esc(e.status)}</span><span class="chev" aria-hidden="true">›</span>
-  </a>`).join("");
+  </a>${e.status === "draft" ? "" : `<a class="btn exres" href="/app/exams/${esc(e.id)}/results" aria-label="Hasil ${esc(e.title)}">Hasil</a>`}</div>`).join("");
   return c.html(base("Ujian", `
+    <style>.lrow-w { display:flex; align-items:center; gap: 8px; } .lrow-w .lrow { flex: 1; min-width: 0; } .lrow-w .exres { min-height: 44px; margin-right: 10px; flex: 0 0 auto; }</style>
     <div class="page-head">
       <div><h1>Ujian</h1><p>${all.length ? `${all.length} ujian. Ketuk untuk membuka, memantau, atau melihat nilai.` : "Belum ada ujian."}</p></div>
       ${sess.role === "proctor" || !all.length ? "" : `<a class="btn primary" href="/app/exams/new">+ Buat ujian</a>`}
@@ -2483,6 +2521,7 @@ pages.get("/app/exams/:id", async (c) => {
         <button type="button" id="waRekap"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.7-5A9 9 0 1 1 8 19.3zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a4 4 0 0 1-2-2l1-1-1-2z"/></svg>Bagikan rekap ke WA</button>
         ${sess.role !== "proctor" ? `<button type="button" id="regrade" title="Pakai kunci jawaban terbaru untuk semua siswa yang sudah mengumpulkan"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>Hitung ulang nilai</button>` : ""}
         <a class="btn" href="/app/exams/${esc(examId)}/certs"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 13.5 7 21l5-3 5 3-1.5-7.5"/></svg>Sertifikat</a>
+        <a class="btn primary" href="/app/exams/${esc(examId)}/results"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Hasil &amp; remedial</a>
         <a class="btn" href="/app/exams/${esc(examId)}/items"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Analisis soal</a>
         <a class="btn" href="/app/exams/${esc(examId)}/admin?doc=hadir"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4"/></svg>Daftar hadir &amp; berita acara</a>
         <a class="btn" href="/app/exams/${esc(examId)}/print"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></svg>Cetak soal</a>
@@ -3855,6 +3894,33 @@ pages.get("/app/exams/:id/items", async (c) => {
 });
 
 // Live monitoring untuk guru/admin: refresh otomatis tiap 3 detik.
+// ===== Hasil ujian: siapa dan materi apa yang perlu diulang =====
+pages.get("/app/exams/:id/results", async (c) => {
+  const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
+  if (!sess) return c.redirect("/");
+  const examId = c.req.param("id"), qp = (k: string) => (c.req.query(k) ?? "").slice(0, 80);
+  const q = { kelas: qp("kelas"), status: qp("status") || "semua", q: qp("q"), sort: qp("sort") || "nilai", dir: qp("dir") || "asc", page: Math.max(1, parseInt(qp("page")) || 1) };
+  let raw;
+  try {
+    raw = await withTenant(connectDb(c.env), { schoolId: sess.sid, role: sess.role, userId: sess.uid }, (tx) => loadResults(tx, examId));
+  } catch (e) {
+    return c.html(base("Hasil ujian", `<a class="crumb" href="/app/exams/${esc(examId)}">‹ Detail ujian</a>
+      <div class="card"><h1>Hasil belum bisa dimuat</h1><p>Server sedang sibuk atau koneksi terputus (${esc((e as Error).message.slice(0, 80))}). Data ujian tidak berubah.</p>
+      <a class="btn primary" href="">Coba lagi</a></div>`, { role: sess.role }), 503);
+  }
+  if (!raw.exam) return c.notFound();
+  const r = aggregateResults(raw, { classId: q.kelas || null });
+  const tz = { timeZone: "Asia/Jakarta" } as const;
+  const when = raw.exam.starts_at ?? raw.exam.created_at;
+  const dateText = new Intl.DateTimeFormat("id-ID", { ...tz, day: "numeric", month: "long", year: "numeric" }).format(new Date(when));
+  const updatedAt = new Intl.DateTimeFormat("id-ID", { ...tz, hour: "2-digit", minute: "2-digit" }).format(new Date());
+  const classNames = (q.kelas ? r.classes.filter((k) => k.id === q.kelas) : r.classes).map((k) => k.name).join(", ");
+  return c.html(base(`Hasil: ${raw.exam.title}`, `<style>${RESULTS_CSS}</style>` + resultsBody({
+    examId, title: raw.exam.title, status: raw.exam.status, dateText, classNames, r, q, updatedAt,
+    loginUrl: new URL(c.req.url).origin + "/s/login", canEdit: sess.role !== "proctor",
+  }), { role: sess.role }));
+});
+
 pages.get("/app/exams/:id/live", async (c) => {
   const sess = await requireStaff(c.req.header("Cookie"), c.env.SESSION_SECRET, c.env);
   if (!sess) return c.redirect("/");

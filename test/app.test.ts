@@ -112,12 +112,12 @@ test("semua halaman dan API GET staf (rute asli, id nyata) tidak error di D1", a
     "/app", "/app/students", "/app/exam-groups", "/app/exams", "/app/settings", "/app/exams/new", "/app/exams/E", "/app/pin-resets",
     "/app/exams/E/uraian", "/app/exams/E/admin", "/app/exams/E/print", `/app/sessions/${sid}/certificate`, "/app/students/st/report",
     "/app/students/st/analytics", "/app/restore", "/app/bulk", "/app/audit", "/app/users", "/app/shared-banks", "/app/passages",
-    "/app/exams/E/lab", "/app/exams/E/insights", "/app/exams/E/items", "/app/exams/E/live", "/app/categories", `/app/sessions/${sid}/grade`,
+    "/app/exams/E/lab", "/app/exams/E/insights", "/app/exams/E/items", "/app/exams/E/live", "/app/exams/E/results", "/app/exams/E/results?status=remedial&sort=nama&dir=desc&q=a", "/app/categories", `/app/sessions/${sid}/grade`,
     "/app/questions", "/api/classes", "/api/overview", "/api/users", "/api/categories", "/api/passages", "/api/questions", "/api/pin-resets",
     "/api/public-banks", "/api/shared-banks", "/api/questions/export.csv", "/api/questions/q1", "/api/exam-groups", "/api/exams",
     "/api/students", "/api/students/st/analytics", `/api/sessions/${sid}/messages`, "/api/exams/E/chats", "/api/exams/E/live",
     "/api/exams/E/scores.csv", "/api/reports/backup.json", "/api/reports/rekap.xlsx", "/api/reports/scores.csv", "/api/exams/E/distractors",
-    "/api/exams/E/items", "/api/exams/E/summary", "/api/exams/E/scores", "/auth/me", "/health", "/brand.css", "/logo",
+    "/api/exams/E/items", "/api/exams/E/summary", "/api/exams/E/scores", "/api/exams/E/results.xlsx", "/auth/me", "/health", "/brand.css", "/logo",
   ];
   const bad: string[] = [], seen: Record<string, number> = {};
   for (const p of get) {
