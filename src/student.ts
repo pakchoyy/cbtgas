@@ -57,7 +57,7 @@ export const student = new Hono<{ Bindings: Bindings }>();
 // ===== HTML helpers =====
 
 const page = (title: string, body: string, head = ""): string => `<!doctype html>
-<html lang="id" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="id" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${title} · CBT Yuk</title>${head}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
@@ -65,12 +65,15 @@ ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=optional" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" crossorigin="anonymous" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
 <script>(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <style>${SHARED_CSS}
+  /* Halaman siswa: tarik-ke-bawah tidak memuat ulang ujian; konten menjauhi poni saat HP miring. */
+  html { overscroll-behavior-y: none; }
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   main { max-width: 760px; margin: 0 auto; padding: 24px 16px 96px; }
   .q { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; margin-bottom: 14px; box-shadow: var(--shadow); }
   @media (max-width: 520px) { .q { padding: 16px; border-radius: 16px; } }

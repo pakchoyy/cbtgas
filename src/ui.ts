@@ -286,7 +286,9 @@ export const SHARED_CSS = `
   input, select, textarea { width:100%; min-height: 44px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px;
          background: var(--surface); color: var(--fg); font: inherit; transition: border-color .15s; }
   textarea { min-height: 0; }
-  input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
+  @media (hover: hover) and (pointer: fine) { input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); } }
+  /* iPhone memperbesar halaman bila huruf kotak isian di bawah 16px dan tidak kembali; di layar sentuh pakai 16px. */
+  @media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: none; }
   input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
   input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height: 0; accent-color: var(--brand); }
@@ -297,7 +299,9 @@ export const SHARED_CSS = `
          font: inherit; font-size: 14px; font-weight: 600; cursor:pointer; text-decoration:none; white-space: nowrap;
          transition: background-color .15s, border-color .15s, transform .12s cubic-bezier(.2,0,0,1); }
   button > svg.bi, .btn > svg.bi { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
-  button:hover, .btn:hover { border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+  @media (hover: hover) and (pointer: fine) { button:hover, .btn:hover { border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); } }
+  /* Tahan lama di tombol tidak memilih teks labelnya. */
+  button, .btn, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   button:focus, .btn:focus, a:focus, summary:focus { outline: none; }
   button:focus-visible, .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent); outline-offset: 2px; }
   button:active:not(:disabled), .btn:active { transform: scale(.96); }
