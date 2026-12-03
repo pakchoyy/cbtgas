@@ -61,7 +61,7 @@ const page = (title: string, body: string, head = ""): string => `<!doctype html
 <title>${title} · CBT Yuk</title>${head}
 <link rel="manifest" href="/manifest.webmanifest">
 ${FMT_JS}
-<meta name="theme-color" content="#F5F7FB">
+<meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0A0F1C" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

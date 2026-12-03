@@ -112,7 +112,7 @@ ${opts.seo ? `<title>${title} · ${APP_NAME}</title>\n${seoTags(title, opts.seo)
 ${FMT_JS}
 <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.svg">
-<meta name="theme-color" content="#F5F7FB">
+<meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0A0F1C" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
@@ -706,7 +706,8 @@ pages.get("/", async (c) => {
       .shots { margin: 0 0 44px; } .shots h2 { margin: 0 0 4px; font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; } .shots > p { margin: 0 0 18px; }
       .shrow { display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
       .shrow figure { margin: 0; }
-      .shrow img { width: 100%; height: auto; aspect-ratio: 1 / 2; object-fit: cover; object-position: top; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 20px 40px -24px rgba(15,23,42,.35); background: var(--surface); }
+      .shrow img { width: 100%; height: auto; aspect-ratio: 1 / 2; object-fit: cover; object-position: top; border-radius: 22px; outline: 1px solid rgba(0,0,0,.1); outline-offset: -1px; box-shadow: 0 20px 40px -24px rgba(15,23,42,.35); background: var(--surface); }
+      :root[data-theme="dark"] .shrow img { outline-color: rgba(255,255,255,.1); } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .shrow img { outline-color: rgba(255,255,255,.1); } }
       .shrow figcaption { margin-top: 12px; font-size: 14.5px; color: var(--mut); } .shrow figcaption b { display:block; color: var(--fg); font-size: 16px; margin-bottom: 2px; }
       @media (max-width: 720px) { .shrow { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; } .shrow figure { scroll-snap-align: start; } }
       .faq { margin: 56px 0 48px; display:grid; grid-template-columns: .8fr 1.2fr; gap: 32px; align-items: start; }
@@ -2839,7 +2840,7 @@ pages.get("/app/exams/:id/print", async (c) => {
   const list = (data.qs as unknown as Q[]).map((q) => {
     let body = `<p class="qtext"><b>${q.position}. (${q.points} pts)</b> ${fmt(q.content.text)}</p>`;
     if (q.passage_body) body = `<div class="passage"><b>${esc(q.passage_title ?? "Bacaan")}</b><br>${esc(q.passage_body)}</div>` + body;
-    if (q.content.image) body += `<img src="${esc(q.content.image)}" style="max-width:300px; max-height:200px; display:block; margin:4px 0">`;
+    if (q.content.image) body += `<img src="${esc(q.content.image)}" alt="Gambar soal" style="max-width:300px; max-height:200px; display:block; margin:4px 0">`;
     if (q.content.text_after) body += `<p class="qtext">${fmt(q.content.text_after)}</p>`;
     if (q.type === "pg" || q.type === "benar_salah" || q.type === "pgk_centang") {
       body += `<ol type="A" style="margin:4px 0 0 20px">` +
