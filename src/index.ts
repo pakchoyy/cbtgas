@@ -40,18 +40,26 @@ app.get("/logo", async (c) => {
   const tok = readCookie(cookie, "cbt_sess") ?? readCookie(cookie, "cbt_sstu");
   const s = tok ? await verify(tok, c.env.SESSION_SECRET) : null;
   if (!s?.sid) return c.notFound();
+  // Alamat /logo sama untuk semua sekolah, jadi browser TIDAK boleh menyimpannya lama: di perangkat yang dipakai
+  // bergantian (lab, HP guru) logo sekolah sebelumnya bisa tampil, dan logo baru telat muncul.
+  // Browser selalu bertanya ulang (no-cache); ETag = sekolah + ukuran logo, jadi jawaban "tidak berubah" (304) ringan.
+  const send = (bytes: Uint8Array, type: string, etag: string) => {
+    if (c.req.header("If-None-Match") === etag) return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, no-cache", Vary: "Cookie" } });
+    return new Response(bytes as unknown as BodyInit, { headers: { "Content-Type": type, ETag: etag, "Cache-Control": "private, no-cache", Vary: "Cookie" } });
+  };
   const key = new Request(`https://cache.cbt-yuk/logo/${s.sid}`);
   const hit = await edgeCache().match(key);
-  if (hit) return new Response(hit.body, hit);
+  if (hit) return send(new Uint8Array(await hit.arrayBuffer()), hit.headers.get("Content-Type") ?? "image/png", hit.headers.get("X-Logo-Etag") ?? "");
   const sql = connectDb(c.env);
   const r = await withTenant(sql, { schoolId: s.sid, role: s.role, userId: s.uid }, (tx) => tx`select logo_key from schools where id = ${s.sid}`);
   const uri = (r[0] as { logo_key: string | null } | undefined)?.logo_key;
   const m = uri?.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
   if (!m) return c.notFound();
   const bytes = Uint8Array.from(atob(m[2]), (ch) => ch.charCodeAt(0));
-  const res = new Response(bytes, { headers: { "Content-Type": m[1], "Cache-Control": "private, max-age=3600" } });
-  c.executionCtx.waitUntil(edgeCache().put(key, res.clone()));
-  return res;
+  const etag = `"${s.sid}-${bytes.length}"`;
+  // Cache edge hanya 5 menit (penghapusan saat logo diganti tidak menjangkau semua pusat data Cloudflare).
+  c.executionCtx.waitUntil(edgeCache().put(key, new Response(bytes as unknown as BodyInit, { headers: { "Content-Type": m[1], "X-Logo-Etag": etag, "Cache-Control": "public, max-age=300" } })));
+  return send(bytes, m[1], etag);
 });
 
 app.get("/brand.css", async (c) => {
