@@ -257,7 +257,7 @@ export const SHARED_CSS = `
   :where(p, li, td, th, label, textarea, input, .opt span, .ft b, .lt b, .bstx, .mjb span, .ut, .qtext) { unicode-bidi: plaintext; }
   textarea, input { font-family: inherit; }
   .ar { font-family: "Noto Naskh Arabic", "Amiri", serif; font-size: 1.3em; line-height: 2; }
-  body { margin:0; font: 15px/1.55 "Plus Jakarta Sans", "Noto Naskh Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  body { margin:0; font: 15px/1.55 "Plus Jakarta Sans", "Noto Naskh Arabic", "Noto Sans Javanese", system-ui, -apple-system, "Segoe UI", sans-serif;
          color: var(--fg); background: var(--paper); font-feature-settings: "tnum" 0; }
   a { color: inherit; text-underline-offset: 3px; }
   main a:not(.btn) { color: var(--brand); text-decoration: none; font-weight: 500; }
