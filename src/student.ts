@@ -1798,8 +1798,9 @@ async function saveAnswers(c: Context<{ Bindings: Bindings }>, list: AnswerIn[])
         on conflict (session_id, question_id)
         do update set answer = json_patch(coalesce(answers.answer, '{}'), excluded.answer), updated_at = excluded.updated_at`,
         // Jumlah soal berjawaban untuk layar pantau (dihitung sekali di sini, bukan tiap 8 detik per guru yang memantau).
+        // Hanya ditulis bila jumlahnya berubah (mengganti jawaban soal yang sama tidak mengubahnya): hemat kuota tulis D1.
         (q) => q`update exam_sessions set answered_count = (select count(*) from answers a where a.session_id = ${sessionId} and a.answer is not null)
-                 where id = ${sessionId}`]);
+                 where id = ${sessionId} and answered_count <> (select count(*) from answers a where a.session_id = ${sessionId} and a.answer is not null)`]);
       return items.length;
     }
     for (const [qid, ans] of items) {
@@ -1872,7 +1873,8 @@ student.post("/s/take/:sid/ping", async (c) => {
     if (r.length === 0) return null;
     const x = r[0] as { last_seen_at: string | Date | null; paused_at: string | null; deadline_at: string; staff_msgs: number; rev: number };
     const seen = x.last_seen_at ? new Date(x.last_seen_at).getTime() : 0;
-    if (!(Date.now() - seen < 55_000)) await tx`update exam_sessions set last_seen_at = now() where id = ${sessionId} and student_id = ${stu.uid}`;
+    // Paling sering sekali per 85 detik (ping 30 dtk): status tetap "online" dalam batas 2 menit, tulisan D1 berkurang ± 35%.
+    if (!(Date.now() - seen < 85_000)) await tx`update exam_sessions set last_seen_at = now() where id = ${sessionId} and student_id = ${stu.uid}`;
     return x;
   });
   if (!row) return c.json({ ok: true });
