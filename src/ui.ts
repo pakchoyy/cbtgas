@@ -54,15 +54,15 @@ export const ICON_EDIT = svg("M4 20h4L19 9l-4-4L4 16zM14 6l4 4");
 export const ICON_DEL = svg("M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3");
 
 // Nomor WhatsApp kontak CBT Yuk. Ganti di sini saja; semua tautan dan teks kontak mengikuti.
-export const WA_NUMBER = "6285600410357";   // untuk wa.me: 62..., tanpa +, spasi, atau tanda hubung
-export const WA_DISPLAY = "0856-0041-0357"; // untuk ditampilkan ke pengguna
+export const WA_NUMBER = "6285701005745";   // untuk wa.me: 62..., tanpa +, spasi, atau tanda hubung
+export const WA_DISPLAY = "0857-0100-5745"; // untuk ditampilkan ke pengguna
 
 // Kritik & saran langsung ke WhatsApp pengelola.
 export const FEEDBACK_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya mau kasih kritik/saran: ");
 // Bantuan langsung ke WhatsApp pengelola.
 export const HELP_WA = `https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent("Halo CBT Yuk, saya perlu bantuan: ");
 // Grup WhatsApp untuk diskusi, kritik & saran. Kosong = tautan grup belum dipasang (sementara diarahkan ke bantuan).
-export const WA_GROUP = "https://bit.ly/4iYwVDM";
+export const WA_GROUP = "https://chat.whatsapp.com/IncXzLhpxfa5gjB3JOVORF";
 export const GROUP_OR_HELP = WA_GROUP || HELP_WA;
 export const TIKTOK = "https://www.tiktok.com/@pak.choyy";
 const TIKTOK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M16.6 3c.4 2.2 1.8 3.7 4 3.9v3.2c-1.5.1-2.8-.4-4-1.2v6.3c0 3.4-2.6 5.8-5.8 5.8S5 18.6 5 15.4s2.8-5.9 6.3-5.6v3.3c-1.6-.4-3 .7-3 2.3 0 1.3 1.1 2.4 2.5 2.4 1.5 0 2.6-1 2.6-2.7V3h3.2z"/></svg>`;
