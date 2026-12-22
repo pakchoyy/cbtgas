@@ -58,3 +58,5 @@ Atas pilihan pemilik setelah melihat pratinjau 9 gaya dan ilustrasi peta buatann
 - **Tema warna utama:** Teal (bawaan), Ungu, Oranye, Biru. Dipilih di Profil, disimpan lewat cookie `tema` (tanpa JavaScript), diterapkan sebagai `data-tema` pada `<html>`. Kontras tiap tema dites di terang dan gelap. Landing tetap teal (di-cache publik).
 - **Pemeriksaan:** 120 tes lolos; audit 132 kombinasi (11 halaman x 6 lebar x 2 mode) 0 masalah; axe 0 pelanggaran; target sentuh >= 44px.
 - **Perlu diketahui:** hak pakai gambar (bila dibuat dengan AI) belum dikonfirmasi; gambar final sebaiknya dibuat tanpa tulisan dan dengan gaya seragam untuk semua lokasi. Peta Bahasa Indonesia belum ada. Belum dideploy, main tidak disentuh.
+
+**Pratinjau:** dideploy ke https://tka-yuk.pulsachoy.workers.dev (versi 2d9a0ae3), atas perintah pemilik. Domain tka-yuk.web.id belum dihubungkan.
