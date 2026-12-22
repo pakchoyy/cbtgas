@@ -194,3 +194,122 @@ test("tka-yuk: tema warna utama lolos kontras di terang dan gelap, dan pilihan t
   const d = await (await app.request(PREVIEW + "/app/profil", { headers: { cookie: "tema=hack\"><script>" } }, { SITE_URL: PROD })).text();
   assert.ok(!d.includes('<html lang="id" data-tema=') && !d.includes("<script>"));
 });
+
+// ---------- Tahap 2: misi seed, petunjuk bertingkat, cek mandiri, Buku Ulanganku, seed butir lama ----------
+import { MISI } from "../tka-yuk/src/app/konten.ts";
+import { hitungCek } from "../tka-yuk/src/app/misi.ts";
+import { bacaBuku, tambahCatatan } from "../tka-yuk/src/app/buku.ts";
+import { bangunSeed } from "../tka-yuk/scripts/impor-butir-lama.ts";
+const page = async (path: string, headers: Record<string, string> = {}) => app.request(PREVIEW + path, { headers }, { SITE_URL: PROD });
+
+test("tka-yuk T2: isi dua misi lengkap (kunci, pembahasan, skill, alasan pilihan keliru, 3 butir cek baru) dan berstatus DRAFT", () => {
+  assert.deepEqual(MISI.map((m) => m.kode), ["MATH-FRAC-01", "INDO-EVIDENCE-01"]);
+  const ids = new Set<string>(), soal = new Set<string>();
+  for (const m of MISI) {
+    assert.equal(m.cek.length, 3); assert.ok(m.latihan.length >= 4 && m.materi.length >= 2 && m.contoh.langkah.length >= 3 && m.tips.length >= 3);
+    for (const b of [...m.latihan, ...m.cek]) {
+      assert.ok(!ids.has(b.id), `id ganda ${b.id}`); ids.add(b.id);
+      assert.ok(!soal.has(b.q) || b.stim, `soal ganda ${b.q}`); soal.add(`${b.stim ?? ""}|${b.q}`);
+      assert.equal(b.opts.length, 4); assert.ok(b.ans >= 0 && b.ans < 4, b.id);
+      assert.ok(b.why.length > 10 && m.skills.includes(b.skill), b.id);
+      if (b.stim) assert.ok(m.stims[b.stim], b.id);
+      for (let i = 0; i < 4; i++) if (i !== b.ans) assert.ok(b.salah[i], `${b.id}: pilihan ${i} tanpa alasan`);
+    }
+    for (const b of m.latihan) assert.ok(b.petunjuk.every((p) => p.length > 10), b.id);
+    // butir cek tidak sama dengan butir latihan
+    assert.ok(m.cek.every((c) => !m.latihan.some((l) => l.q === c.q)));
+  }
+});
+
+test("tka-yuk T2: alur misi tanpa JavaScript, satu h1, berlabel contoh; kunci tidak bocor sebelum menjawab", async () => {
+  for (const m of MISI) {
+    const base = `/app/misi/${m.kode}`;
+    const paths = [base, `${base}/materi`, `${base}/contoh`, ...m.latihan.map((_, i) => `${base}/latihan/${i + 1}`), `${base}/cek`];
+    for (const p of paths) {
+      const r = await page(p); assert.equal(r.status, 200, p);
+      const h = await r.text();
+      assert.equal((h.match(/<h1/g) ?? []).length, 1, p); assert.ok(!/<script/i.test(h), p); assert.ok(h.includes("Contoh data"), p);
+      assert.ok(!/fonts\.(googleapis|gstatic)|https?:\/\/(?!tka-yuk)/.test(h.replace(/<style>[\s\S]*?<\/style>/, "")), p);
+    }
+    for (const [i, b] of m.latihan.entries()) {
+      const h = await (await page(`${base}/latihan/${i + 1}`)).text();
+      assert.ok(!h.includes(b.why) && !h.includes("Kunci") && !/class="opt (ok|bad)/.test(h), `${b.id} membocorkan kunci`);
+    }
+    const hc = await (await page(`${base}/cek`)).text();
+    for (const b of m.cek) assert.ok(!hc.includes(b.why) && !b.petunjuk.some((x) => x && hc.includes(x)));
+  }
+});
+
+test("tka-yuk T2: petunjuk muncul bertahap (1, 2, langkah), tombol hilang di tingkat 3", async () => {
+  const m = MISI[0], b = m.latihan[0], u = `/app/misi/${m.kode}/latihan/1`;
+  const h0 = await (await page(u)).text(), h1 = await (await page(u + "?h=1")).text(), h2 = await (await page(u + "?h=2")).text(), h3 = await (await page(u + "?h=3")).text();
+  assert.ok(!h0.includes("Petunjuk 1:") && h0.includes("Butuh petunjuk?"));
+  assert.ok(h1.includes(b.petunjuk[0]) && !h1.includes(b.petunjuk[1]) && h1.includes("?h=2"));
+  assert.ok(h2.includes(b.petunjuk[1]) && !h2.includes(b.petunjuk[2]) && h2.includes("?h=3"));
+  assert.ok(h3.includes(b.petunjuk[2]) && !h3.includes("?h=4") && !h3.includes("Tampilkan langkah"));
+  assert.ok(h3.includes('name="h" value="3"'));
+  // parameter aneh tidak merusak halaman
+  assert.equal((await page(u + "?h=99")).status, 200); assert.equal((await page(u + "?h=abc")).status, 200);
+  assert.equal((await page(`/app/misi/${m.kode}/latihan/99`)).status, 302);
+});
+
+test("tka-yuk T2: periksa jawaban: benar/salah, jejak mandiri vs dibantu, alasan pilihan keliru, catatan di cookie", async () => {
+  const m = MISI[0], b = m.latihan[1], u = `/app/misi/${m.kode}/latihan/2/periksa`;
+  const ok = await page(`${u}?pilih=${b.ans}&h=0`); const hOk = await ok.text();
+  assert.ok(hOk.includes("Benar") && hOk.includes("Dikerjakan mandiri") && hOk.includes("Kunci"));
+  assert.ok((ok.headers.get("set-cookie") ?? "").includes("buku="));
+  const salah = (b.ans + 1) % 4;
+  const bad = await (await page(`${u}?pilih=${salah}&h=2`)).text();
+  assert.ok(bad.includes("Belum tepat") && bad.includes("Dibantu") && bad.includes(b.salah[salah]) && bad.includes(b.why));
+  assert.equal((await page(`${u}?pilih=9`)).status, 302); assert.equal((await page(u)).status, 302);
+  // catatan dari cookie tampil di Buku Ulanganku; HTML dari cookie tidak lolos
+  const catatan = encodeURIComponent(JSON.stringify([{ t: Date.UTC(2026, 11, 2), k: '<img src=x onerror=1>', j: "L", i: "MATH-FRAC-01-L1", v: 1, m: "d" }, { t: Date.UTC(2026, 11, 1), k: MISI[0].kode, j: "C", i: "x-C", v: 67, m: "m" }]));
+  const buku = await (await page("/app/buku", { cookie: `buku=${catatan}` })).text();
+  assert.ok(buku.includes("&lt;img src=x onerror=1&gt;") && !buku.includes("<img src=x") && buku.includes("skor <b>67</b>") && buku.includes("Contoh demo"));
+  assert.ok((await page("/app/buku", { cookie: "buku=%E0%A4%A" })).status === 200);
+  const hapus = await page("/app/buku/hapus"); assert.equal(hapus.status, 302); assert.ok((hapus.headers.get("set-cookie") ?? "").includes("buku=;") || /buku=.*Max-Age=0/i.test(hapus.headers.get("set-cookie") ?? ""));
+  assert.equal(bacaBuku("sampah").length, 0);
+  const a = tambahCatatan([], { t: 1000, k: "K", j: "L", i: "i", v: 1, m: "m" });
+  assert.equal(tambahCatatan(a, { t: 2000, k: "K", j: "L", i: "i", v: 1, m: "m" }).length, 1, "muat ulang tidak menggandakan catatan");
+  assert.equal(tambahCatatan(a, { t: 90_000, k: "K", j: "L", i: "i", v: 1, m: "m" }).length, 2);
+});
+
+test("tka-yuk T2: hasil cek mandiri dihitung benar (skor, per keterampilan, aturan ulang di bawah 60%)", async () => {
+  for (const m of MISI) {
+    const semua = hitungCek(m, m.cek.map((b) => b.ans));
+    assert.deepEqual([semua.benar, semua.total, semua.skor, semua.ulang.length], [3, 3, 100, 0]);
+    const salah1 = hitungCek(m, m.cek.map((b, i) => (i === 0 ? (b.ans + 1) % 4 : b.ans)));
+    assert.deepEqual([salah1.benar, salah1.skor], [2, 67]);
+    assert.deepEqual(salah1.ulang, [m.cek[0].skill], "keterampilan yang salah (0 dari 1) disarankan diulang");
+    const nol = hitungCek(m, m.cek.map((b) => (b.ans + 1) % 4));
+    assert.deepEqual([nol.benar, nol.skor, nol.ulang.length], [0, 0, new Set(m.cek.map((b) => b.skill)).size]);
+  }
+  const m = MISI[0], q = m.cek.map((b, i) => `a${i + 1}=${b.ans}`).join("&");
+  const r = await page(`/app/misi/${m.kode}/hasil?${q}`); const h = await r.text();
+  assert.equal(r.status, 200); assert.ok(h.includes("<b>100</b>") && h.includes("bukan skor TKA resmi") && h.includes("Sudah bagus") && h.includes(m.tips[0]));
+  assert.ok((r.headers.get("set-cookie") ?? "").includes("buku="));
+  assert.equal((await page(`/app/misi/${m.kode}/hasil?a1=1`)).status, 302);
+  assert.equal((await page(`/app/misi/${m.kode}/hasil?a1=x&a2=0&a3=0`)).status, 302);
+  assert.equal((await page(`/app/misi/TIDAK-ADA`)).status, 302);
+});
+
+test("tka-yuk T2: peta dan beranda menautkan ke misi nyata; Pulau Pecahan dan Rumah Bukti", async () => {
+  const peta = await (await page("/app/peta")).text(); assert.ok(peta.includes('href="/app/misi/MATH-FRAC-01"'));
+  const daftar = await (await page("/app/peta?lihat=daftar")).text(); assert.ok(daftar.includes("/app/misi/INDO-EVIDENCE-01"));
+  assert.ok((await (await page("/app")).text()).includes('href="/app/misi/MATH-FRAC-01"'));
+  assert.equal((await get("/app/misi/MATH-FRAC-01")).status, 404, "layar rancangan tetap tersembunyi di domain utama");
+});
+
+test("tka-yuk T2: seed 180 butir lama berstatus DRAFT, semua punya kunci, pembahasan, dan elemen", () => {
+  const s = bangunSeed();
+  assert.equal(s.length, 180); assert.equal(new Set(s.map((x) => x.id)).size, 180);
+  assert.equal(s.filter((x) => x.mapel === "Matematika").length, 90); assert.equal(s.filter((x) => x.mapel === "Bahasa Indonesia").length, 90);
+  for (const x of s) {
+    assert.equal(x.status, "DRAFT"); assert.equal(x.telaah, null);
+    assert.ok(x.pembahasan.length > 5 && x.elemen && x.pertanyaan, x.id);
+    const kunci = Array.isArray(x.kunci) ? x.kunci : [x.kunci];
+    assert.ok(kunci.length > 0 && kunci.every((k) => k >= 0 && k < x.pilihan.length), x.id);
+    assert.ok(["PG", "PGK_MCMA", "PGK_KATEGORI"].includes(x.tipe));
+  }
+  assert.ok(s.some((x) => x.tipe === "PGK_KATEGORI") && s.some((x) => x.tipe === "PGK_MCMA"));
+});

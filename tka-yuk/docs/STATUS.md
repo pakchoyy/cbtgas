@@ -60,3 +60,25 @@ Atas pilihan pemilik setelah melihat pratinjau 9 gaya dan ilustrasi peta buatann
 - **Perlu diketahui:** hak pakai gambar (bila dibuat dengan AI) belum dikonfirmasi; gambar final sebaiknya dibuat tanpa tulisan dan dengan gaya seragam untuk semua lokasi. Peta Bahasa Indonesia belum ada. Belum dideploy, main tidak disentuh.
 
 **Pratinjau:** dideploy ke https://tka-yuk.pulsachoy.workers.dev (versi 2d9a0ae3), atas perintah pemilik. Domain tka-yuk.web.id belum dihubungkan.
+
+
+## Tahap 2: Belajar lengkap (selesai, menunggu review)
+**Selesai:**
+- Dua misi seed dengan kode paket desain: `MATH-FRAC-01` (Pulau Pecahan) dan `INDO-EVIDENCE-01` (Rumah Bukti, dengan teks bacaan). Semua butir berstatus **DRAFT, belum ditelaah pendidik**. File: `src/app/konten.ts`.
+- Alur per misi, server-render tanpa JavaScript: ringkasan, materi, contoh dikerjakan, latihan 4 butir dengan petunjuk bertingkat (petunjuk 1, petunjuk 2, langkah), cek mandiri 3 butir baru tanpa petunjuk, hasil (skor latihan, per keterampilan, saran diulang dengan aturan sederhana di bawah 60%, tips). File: `src/app/misi.ts`, rute di `src/index.ts`.
+- Jejak "mandiri" vs "dibantu" per butir (parameter `h`), dicatat di **Buku Ulanganku** (`/app/buku`): cookie di perangkat, tanpa akun, berlabel demo, bisa dihapus. File: `src/app/buku.ts`.
+- Kunci jawaban hanya dipakai di server: halaman soal tidak memuat kunci, pembahasan, atau petunjuk tingkat berikutnya (dites).
+- Skrip impor 180 butir lama menjadi seed berstatus DRAFT: `scripts/impor-butir-lama.ts` -> `seed/butir-lama.json` (90 Matematika, 90 Bahasa Indonesia; semua punya kunci, pembahasan, elemen, level). Tidak menulis ke database.
+- Peta, beranda, dan daftar lokasi kini menautkan ke misi nyata.
+
+**Pemeriksaan:** tsc bersih; 127 tes lolos (7 baru: kelengkapan konten, tanpa JS dan tanpa kebocoran kunci, petunjuk bertahap, periksa jawaban dan cookie, hitungan hasil, tautan peta, seed 180 butir); audit 264 kombinasi (24 halaman x 6 lebar x 2 mode): 0 masalah, axe 0 pelanggaran, target sentuh >= 44px.
+
+**Belum / perlu diketahui:**
+- **Penelaah pendidik belum ada**: seluruh butir (6 latihan, 6 cek mandiri, 180 butir lama) masih DRAFT. Jangan diterbitkan sebagai konten resmi sebelum ditelaah.
+- Buku Ulanganku di cookie (maks 30 catatan): hanya di satu perangkat, hilang bila data situs dihapus. Sinkron antarperangkat menunggu Tahap 3.
+- Tidak ada penghitung waktu, akun, atau skor TKA di tahap ini. Hanya "skor latihan".
+- Belum dideploy; main tidak disentuh. Pratinjau workers.dev masih versi Tahap 1.
+- Belum diuji di perangkat nyata atau pembaca layar.
+
+**Next stage prompt:**
+> Lanjut Tahap 3 saja (Akun dan progres: D1 `tka-yuk` + migrasi, Google OIDC, sesi, peran, profil anak, sinkron progres). Syarat: Workers Paid aktif dan kredensial Google tersedia. Berhenti untuk review. Keputusan saya: [penelaah pendidik: …] [Workers Paid: …] [koreksi Tahap 2: …]
