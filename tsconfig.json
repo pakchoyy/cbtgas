@@ -8,5 +8,5 @@
     "types": ["@cloudflare/workers-types"],
     "skipLibCheck": true
   },
-  "include": ["src", "tka-yuk/src"]
+  "include": ["src"]
 }
