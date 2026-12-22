@@ -85,7 +85,7 @@ Rollback: `0001_akun.down.sql` berisi `DROP TABLE` dalam urutan terbalik. Tabel 
 | `GET /masuk`, `/auth/google`, `/auth/google/callback` | publik | batasi laju per IP |
 | `POST /keluar`, `POST /keluar/semua` | pengguna masuk | token CSRF |
 | `GET /app/profil` | pengguna masuk | daftar profil anak, perangkat masuk |
-| `POST /app/anak` (buat), `/app/anak/:id/ubah`, `/app/anak/:id/hapus` | wali tertaut | hapus = tandai `dihapus_pada`, hapus permanen setelah 30 hari |
+| `POST /app/anak` (buat, maksimal 5 profil aktif per wali), `/app/anak/:id/ubah`, `/app/anak/:id/hapus` | wali tertaut | hapus = tandai `dihapus_pada`, hapus permanen setelah 30 hari |
 | `POST /app/progres` | wali tertaut | hanya tulis bila berubah; satu panggilan membawa kumpulan perubahan |
 | `GET /app/buku` | wali tertaut | membaca dari D1 bila masuk, cookie bila tamu |
 | `POST /app/impor-tamu` | wali tertaut | lihat §6 |
@@ -119,7 +119,7 @@ Bukti penerimaan: U01 (masuk dan keluar), U02 (profil anak), U03 (progres sama d
 - [ ] Klien OAuth Google (Client ID dan Secret) dengan redirect URI `https://tka-yuk.web.id/auth/google/callback`.
 - [ ] Domain `tka-yuk.web.id` aktif di akun Cloudflare tersebut.
 - [ ] Kebijakan privasi singkat yang menyebut data anak minimal dan hak hapus (B: Tahap 9, tetapi layar persetujuan di §4 sebaiknya menautkan draf).
-- [ ] Keputusan: apakah wali boleh punya lebih dari satu profil anak (usulan: ya, maksimal 5).
+- [x] Keputusan pemilik: satu wali boleh punya **maksimal 5 profil anak** (profil yang sudah dihapus tidak dihitung). Batas diperiksa di server saat `POST /app/anak` dan dites.
 
 ## 10. Risiko
 1. Data anak: ditekan dengan data minimal dan hapus permanen 30 hari; perlu kebijakan privasi sebelum tayang publik.
