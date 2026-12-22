@@ -4,6 +4,10 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 workers_dev = true
 
+# Gambar landing ada di public/img dan dilayani sebagai aset statis (bukan base64 di dalam kode).
+[assets]
+directory = "./public"
+
 # Aktifkan setelah domain tka-yuk.web.id ada di akun Cloudflare yang sama (Workers & Pages -> tka-yuk -> Settings -> Domains).
 # routes = [{ pattern = "tka-yuk.web.id", custom_domain = true }]
 

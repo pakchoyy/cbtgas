@@ -47,6 +47,8 @@ Dampak: angka **75 menit** dan nomor **BSKAP 47/H/AN/2025** di materi kita beras
 Batas kuota ✔: peringatan Cloudflare menyebut **akun** memakai 79% dari 100.000 baris tulis per hari (CBT Yuk sendiri 87% pada 7 Des). Database baru di akun yang sama **ikut memakai kuota yang sama**.
 
 ## 6. Ketidaksesuaian dengan PRD yang sudah ada di kode
+*Status Tahap 1: butir 1 dan 2 sudah diperbaiki; butir 3 (font) diganti font sistem. Lihat STATUS.md.*
+
 1. Halaman depan menulis "75 menit, sama seperti TKA" dan "mengikuti kisi-kisi resmi": belum terverifikasi (butir 4). Usul: ubah jadi "mengikuti kisi-kisi" dan "75 menit (acuan latihan)" pada Tahap 1.
 2. Warna: landing `#0F766E`, paket desain `#087570` (D04 PROVISIONAL); selaraskan di Tahap 1.
 3. Font: landing memuat Google Fonts; PRD §5 meminta fallback sistem sampai lisensi dan beban dicek.

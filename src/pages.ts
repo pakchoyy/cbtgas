@@ -77,7 +77,7 @@ const SEO: Record<string, { t: string; d: string; path: string }> = {
   "Masuk atau daftar": { path: "/masuk", t: "Masuk Guru dan Siswa, Daftarkan Sekolah · CBT Yuk",
     d: "Guru masuk dengan akun Google, siswa masuk dengan username dan PIN dari kartu login. Sekolah baru bisa mendaftar dan membuat ujian pertama hari ini." },
   "Latihan TKA SD": { path: "/latihan", t: "Latihan Soal TKA SD Matematika & Bahasa Indonesia · CBT Yuk",
-    d: "6 paket latihan TKA SD sesuai kisi-kisi: 30 soal, 75 menit, soal bergambar dan Sesuai/Tidak Sesuai. Nilai dan pembahasan keluar setelah selesai." },
+    d: "6 paket latihan TKA SD dengan acuan kisi-kisi: 30 soal, 75 menit, soal bergambar dan Sesuai/Tidak Sesuai. Nilai dan pembahasan keluar setelah selesai." },
   "Coba demo": { path: "/demo", t: "Coba Ujian Online sebagai Siswa · CBT Yuk",
     d: "Kerjakan ujian contoh dari sisi siswa: pilih jawaban, tandai ragu-ragu, kumpulkan, lalu lihat nilainya. Tanpa membuat akun." },
   "Panduan": { path: "/panduan", t: "Panduan Memakai CBT Yuk untuk Guru dan Operator",
@@ -5044,7 +5044,7 @@ pages.get("/latihan", (c) => c.html(base("Latihan TKA SD", `
     <div class="lt-hero"><span class="lt-pill">Gratis · tanpa daftar</span><h1>Latihan TKA SD</h1><p>Simulasi Tes Kemampuan Akademik berbasis komputer. Nilai dan pembahasan setiap soal langsung keluar.</p>
       <div class="lt-facts"><span>30 soal</span><span>75 menit</span><span>PG · PG Kompleks · Kategori</span><span>Bergambar</span></div></div>
     ${MAPEL.map((m) => `<section class="lt-m" style="--c:${m.color}"><h2><i>${m.icon}</i>${esc(m.name)}</h2><p class="s">${esc(m.sub)}</p><div class="lt-grid">${m.pakets.map((p, i) => `<a class="card lt-card" href="/latihan/${esc(p.id)}" data-id="${esc(p.id)}"><span class="st"></span><b>Paket ${i + 1}</b><p class="m">${p.qs.length} soal · ${p.minutes} menit</p><span class="go">Mulai latihan</span></a>`).join("")}</div></section>`).join("")}
-    <p class="lt-info">Soal disusun mengikuti kisi-kisi TKA SD (Keputusan Kepala BSKAP Nomor 47/H/AN/2025). Ini soal latihan, bukan soal resmi TKA.</p>
+    <p class="lt-info">Soal dibuat sendiri dengan acuan kisi-kisi TKA SD. Ini soal latihan, bukan soal resmi TKA.</p>
     <div class="card lt-guru"><span><b>Bapak/Ibu guru?</b> Buat ujian dan latihan sendiri untuk kelas Anda dengan CBT Yuk, gratis.</span><a class="btn primary" href="/masuk">Coba CBT Yuk</a></div>
     <script>document.querySelectorAll('.lt-card').forEach(function (a) { try { var s = JSON.parse(localStorage.getItem('latihan:' + a.dataset.id) || 'null'); if (!s) return;
       var t = a.querySelector('.st'), g = a.querySelector('.go'); if (s.done) { t.textContent = '✓ Sudah dikerjakan'; g.textContent = 'Lihat nilai & pembahasan'; } else if (s.end) { t.textContent = '● Sedang dikerjakan'; g.textContent = 'Lanjutkan'; } } catch (_) {} });</script>

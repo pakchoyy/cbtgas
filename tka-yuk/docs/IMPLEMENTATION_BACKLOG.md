@@ -1,15 +1,15 @@
 # IMPLEMENTATION_BACKLOG
 Urutan mengikuti `03_TAHAP_PENGERJAAN.md`. Satu tahap sekali jalan; berhenti di tiap checkpoint untuk review pemilik. Tidak ada deploy ke domain produksi tanpa instruksi.
 
-## Tahap 1: Visual (berikutnya, siap dikerjakan)
+## Tahap 1: Visual (SELESAI, menunggu review pemilik)
 Sasaran: enam layar responsif dengan data sintetis berlabel; tanpa auth, pembayaran, atau AI palsu.
-- [ ] 1.1 Token desain dari `design-tokens.css` (teal `#087570`, kuning `#FFC94D`); selaraskan landing (`#0F766E` jadi `#087570`)
-- [ ] 1.2 Kerangka aplikasi: bilah bawah (Petualangan, Latihan, Tryout, Profil), tanpa login
-- [ ] 1.3 S01 Beranda anak · S02 Peta (+ tampilan daftar yang dapat diakses) · S03 Latihan · S04 Pembahasan · S05 Hasil · S06 Laporan guru (semua data sintetis, setiap layar diberi label "Contoh data")
-- [ ] 1.4 Diagram pecahan dari SVG (bukan raster, teks di HTML); jika berkas SVG paket tidak tersedia, gambar ulang
-- [ ] 1.5 Perbaiki klaim landing: "75 menit sama seperti TKA" dan "kisi-kisi resmi" (SOURCE_AUDIT §6)
-- [ ] 1.6 Pindahkan gambar base64 dari kode ke aset terpisah
-- Bukti: tangkapan layar 320/360/390/430/768/1280; tes keyboard dan reduced motion; ukuran byte, LCP/INP/CLS terukur (M01, M02, M05).
+- [x] 1.1 Token desain (`src/tokens.ts`): teal `#087570`, kuning `#FFC94D`; landing diselaraskan dari `#0F766E`. Kontras diuji otomatis (terang dan gelap)
+- [x] 1.2 Kerangka aplikasi: bilah bawah (Petualangan, Latihan, Tryout, Profil), rel samping di layar lebar, tanpa login, tanpa JavaScript
+- [x] 1.3 S01 Beranda anak · S02 Peta (+ tampilan daftar) · S03 Latihan · S04 Pembahasan · S05 Hasil · S06 Laporan guru, semua data sintetis, setiap layar berlabel "Contoh data". Tryout dan Profil berupa halaman "Belum dibuka"
+- [x] 1.4 Diagram pecahan dari SVG, teks di HTML (berkas SVG paket tidak tersedia, digambar ulang)
+- [x] 1.5 Klaim landing: "75 menit sama seperti TKA", "kisi-kisi resmi", dan nomor BSKAP diganti label "acuan latihan"
+- [x] 1.6 Gambar base64 dipindah ke `public/img` (Workers Static Assets); `shots.ts` dihapus
+- Bukti: `docs/tahap-1/` (lembar tangkapan layar 320/360/390/430/768/1280, `bukti-ukur.json`, skrip). Ringkasan di STATUS.md.
 
 ## Tahap 2: Belajar lengkap
 - [ ] Impor dua misi seed (`MATH-FRAC-01`, `INDO-EVIDENCE-01`); butir berstatus DRAFT

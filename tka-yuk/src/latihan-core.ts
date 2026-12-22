@@ -1,4 +1,4 @@
-// Latihan TKA SD terbuka (tanpa login). Soal disusun mengikuti kisi-kisi TKA SD (Keputusan Kepala BSKAP Nomor 47/H/AN/2025)
+// Latihan TKA SD terbuka (tanpa login). Soal dibuat sendiri dengan acuan kisi-kisi TKA SD (nomor regulasi belum diverifikasi dari sumber primer)
 // sebagaimana dirangkum dalam "Bedah Kisi-Kisi TKA Matematika/Bahasa Indonesia SD": elemen/kompetensi, level kognitif, dan
 // tiga bentuk soal (PG, PG Kompleks MCMA, PG Kompleks Kategori). Teks dan angka dibuat sendiri, bukan soal resmi TKA.
 // Penilaian berjalan di browser; tidak ada yang ditulis ke database.
