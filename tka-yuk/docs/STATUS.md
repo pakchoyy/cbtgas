@@ -82,3 +82,5 @@ Atas pilihan pemilik setelah melihat pratinjau 9 gaya dan ilustrasi peta buatann
 
 **Next stage prompt:**
 > Lanjut Tahap 3 saja (Akun dan progres: D1 `tka-yuk` + migrasi, Google OIDC, sesi, peran, profil anak, sinkron progres). Syarat: Workers Paid aktif dan kredensial Google tersedia. Berhenti untuk review. Keputusan saya: [penelaah pendidik: …] [Workers Paid: …] [koreksi Tahap 2: …]
+
+**Rancangan Tahap 3:** lihat `tka-yuk/docs/TAHAP3_RANCANGAN.md` (skema, alur login, anggaran tulis, syarat dari pemilik).
