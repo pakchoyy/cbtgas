@@ -84,3 +84,11 @@ Atas pilihan pemilik setelah melihat pratinjau 9 gaya dan ilustrasi peta buatann
 > Lanjut Tahap 3 saja (Akun dan progres: D1 `tka-yuk` + migrasi, Google OIDC, sesi, peran, profil anak, sinkron progres). Syarat: Workers Paid aktif dan kredensial Google tersedia. Berhenti untuk review. Keputusan saya: [penelaah pendidik: …] [Workers Paid: …] [koreksi Tahap 2: …]
 
 **Rancangan Tahap 3:** lihat `tka-yuk/docs/TAHAP3_RANCANGAN.md` (skema, alur login, anggaran tulis, syarat dari pemilik).
+
+## Tahap 3 (sebagian): kerangka akun, belum aktif
+Dikerjakan tanpa database sungguhan; semua diuji dengan D1 palsu (`test/tka-fake-d1.ts`, node:sqlite) dari berkas migrasi yang sama.
+- Ada: migrasi `db/migrations/0001_akun.sql` + `.down.sql` (dites naik dan turun); sesi (hanya hash SHA-256 token disimpan, cookie HttpOnly, perpanjang paling sekali per jam); repositori profil anak (maksimal 5 per wali, atomik, dites dengan 8 permintaan bersamaan); kiriman ringkasan `POST /app/progres` (idempoten, langkah hanya maju, skor terbaru, validasi ketat, sakelar `SYNC_ENABLED=0`); impor catatan tamu atas konfirmasi; keluar dan keluar dari semua perangkat; hapus profil (30 hari lalu dibersihkan permanen); CSRF + cek Origin di semua POST.
+- Belum ada: login Google (`/auth/google` menjawab 501 "belum diaktifkan"), D1 `tka-yuk` (belum dibuat dan belum di-bind di `wrangler.toml`), klien JavaScript penyimpanan lokal dan pengiriman ringkasan, kebijakan privasi. Tanpa binding DB, semua rute akun menjawab ramah (503 atau pesan "Akun belum aktif"), jadi pratinjau yang sekarang tayang tidak berubah perilakunya.
+- `/auth/dev` (masuk uji coba) hanya hidup bila `DEV_LOGIN=1`; tidak boleh pernah diatur di produksi.
+- Temuan: token Cloudflare yang tersedia di sesi ini ditolak API D1 (`Authentication error 10000` pada `wrangler d1 list`): izin **D1 Edit** belum ada pada token itu.
+- Tes: 138 lulus (11 tes akun baru). Belum di-deploy.
