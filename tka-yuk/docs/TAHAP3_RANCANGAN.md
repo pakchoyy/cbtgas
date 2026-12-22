@@ -12,7 +12,9 @@ Orang tua atau wali masuk dengan Google, membuat profil anak, dan progres (misi,
 3. **Login:** Google OIDC alur kode otorisasi dengan PKCE dan `state` + `nonce`; pustaka terpelihara (usulan `arctic`), tanpa kripto buatan sendiri.
 4. **Sesi tersimpan di D1** supaya bisa dicabut: cookie hanya berisi token acak 32 byte; D1 menyimpan **hash SHA-256**-nya. Cookie `HttpOnly; Secure; SameSite=Lax; Path=/`. Masa berlaku 30 hari tanpa aktivitas, maksimal 90 hari.
 5. **Otorisasi di lapisan repositori** (`canReadProfile(user, learner)` dan sejenisnya), tanpa RLS. Setiap fungsi baca/tulis menerima `user` dan memeriksa hak.
-6. **Anggaran tulis D1:** progres dikirim berkelompok (maksimal sekali per 20 detik per perangkat) dan hanya bila berubah. Tidak menulis tiap ketukan. Ini yang membuat kuota tetap wajar (lihat §7).
+6. **Lokal dulu, kirim belakangan (keputusan pemilik).** Jawaban dan progres disimpan di perangkat (IndexedDB, cadangan localStorage) saat anak mengerjakan. Ke server hanya dikirim **ringkasan**: satu kali saat misi selesai, saat aplikasi ditutup (`visibilitychange`), atau paling cepat sekali per 5 menit bila ada perubahan. Tidak ada kiriman per jawaban. Kiriman gagal diulang saat ada sinyal; bila D1 menolak karena kuota, aplikasi tetap jalan dan menunda kirim ke hari berikutnya (tanpa error bagi anak).
+7. **Sakelar darurat:** variabel `SYNC_ENABLED=0` mematikan semua penulisan progres ke D1 (aplikasi tetap berfungsi lokal). Dipakai bila kuota akun bersama dengan CBT Yuk menipis.
+8. **Penyelesaian konflik sederhana:** per (anak, misi) server menyimpan langkah terjauh dan skor cek terbaru bertanda waktu; catatan Buku Ulanganku bersifat tambah-saja dengan id unik per catatan, jadi penggabungan dua perangkat tidak menimpa apa pun.
 
 ## 3. Skema (migrasi `db/migrations/0001_akun.sql`, draf)
 ```sql
@@ -104,20 +106,19 @@ Matriks akses yang dites: anak A tidak bisa dibaca wali anak B; pengguna keluar 
 |---|---|
 | Login pertama | 2 sampai 3 (`users`, `user_roles`, `sessions`) |
 | Login berikutnya | 1 sampai 2 (`sessions`, `users.terakhir_masuk`) |
-| Satu butir latihan | 1 (`notebook_entries`) + 0 sampai 1 (`mission_progress` bila langkah berubah) |
-| Satu misi selesai (4 latihan + cek) | sekitar 7 sampai 9 |
+| Satu misi selesai (model lokal dulu: 1 kiriman ringkasan) | 1 (`mission_progress`) + catatan baru dalam satu `batch` (sekitar 5 sampai 8 baris `notebook_entries`) |
 | Impor tamu | maksimal 30 |
-Anak yang menyelesaikan 2 misi sehari menulis sekitar 20 baris. Seribu anak aktif per hari sekitar 20.000 baris, di bawah batas gratis 100.000 **bila** akunnya terpisah dari CBT Yuk. Karena itu syarat Tahap 3 adalah akun Cloudflare terpisah atau Workers Paid (§9). Pembaruan `terakhir_dipakai` pada sesi dibatasi maksimal sekali per jam per sesi.
+Catatan: `notebook_entries` bisa dibuat per misi (satu baris berisi ringkasan JSON) alih-alih per butir, sehingga satu misi menulis **2 sampai 3 baris**. Usulan yang dipilih: satu baris per misi per kiriman, rinci per butir disimpan di kolom `ringkasan` (JSON). Anak yang menyelesaikan 2 misi sehari menulis sekitar 4 sampai 6 baris. Seribu anak aktif per hari sekitar 4.000 sampai 6.000 baris, yaitu 4 sampai 6% kuota gratis 100.000. Akun Cloudflare **boleh sama dengan CBT Yuk** (keputusan pemilik) dengan syarat sakelar darurat §2 butir 7 ada dan kuota dipantau. Workers Paid tetap pilihan bila pemakaian tumbuh. Pembaruan `terakhir_dipakai` pada sesi dibatasi maksimal sekali per jam per sesi.
 
 ## 8. Rencana pengerjaan dan tes
 Urutan: (1) migrasi dan repositori + tes akses; (2) alur login dengan penyedia palsu untuk tes; (3) profil anak; (4) progres dan Buku Ulanganku di server; (5) impor tamu; (6) halaman keluar, perangkat, hapus profil.
-Tes otomatis: matriks akses; sesi dicabut/kedaluwarsa; `state` dan `nonce` salah ditolak; CSRF; alihan terbuka ditolak; impor tamu idempoten; anggaran tulis (hitung baris per alur); tidak ada rahasia atau token di HTML atau log. Audit tampilan: semua layar baru lewat skrip audit yang sama (lebar 320 sampai 1280, terang dan gelap, axe).
+Tes otomatis: kiriman ringkasan idempoten dan menolak data lama; sakelar `SYNC_ENABLED=0` tidak menulis apa pun; kuota habis tidak membuat anak melihat error; matriks akses; sesi dicabut/kedaluwarsa; `state` dan `nonce` salah ditolak; CSRF; alihan terbuka ditolak; impor tamu idempoten; anggaran tulis (hitung baris per alur); tidak ada rahasia atau token di HTML atau log. Audit tampilan: semua layar baru lewat skrip audit yang sama (lebar 320 sampai 1280, terang dan gelap, axe).
 Bukti penerimaan: U01 (masuk dan keluar), U02 (profil anak), U03 (progres sama di dua perangkat), U06 (hapus profil dan data).
 
 ## 9. Syarat sebelum mulai (dari pemilik)
-- [ ] Akun Cloudflare terpisah (atau Workers Paid) + token dengan izin Workers dan D1 Edit.
+- [ ] Token API pada akun Cloudflare yang sama dengan CBT Yuk (keputusan pemilik), dengan izin Workers dan D1 Edit. Workers Paid opsional.
 - [ ] Klien OAuth Google (Client ID dan Secret) dengan redirect URI `https://tka-yuk.web.id/auth/google/callback`.
-- [ ] Domain `tka-yuk.web.id` aktif di akun Cloudflare tersebut.
+- [ ] Domain `tka-yuk.web.id` aktif (zona DNS) di akun Cloudflare tersebut.
 - [ ] Kebijakan privasi singkat yang menyebut data anak minimal dan hak hapus (B: Tahap 9, tetapi layar persetujuan di §4 sebaiknya menautkan draf).
 - [x] Keputusan pemilik: satu wali boleh punya **maksimal 5 profil anak** (profil yang sudah dihapus tidak dihitung). Batas diperiksa di server saat `POST /app/anak` dan dites.
 
