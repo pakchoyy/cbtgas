@@ -2,6 +2,8 @@
 // Halaman depan (landing) + layar rancangan Tahap 1 di /app/* (data sintetis, hanya untuk alamat pratinjau).
 // Gambar ada di public/img (Workers Static Assets), bukan di dalam kode.
 import { Hono, type MiddlewareHandler } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
+import { TEMA } from "./tokens";
 import { landingPage } from "./landing";
 import { SITE, CBT } from "./util";
 import { belumDibuka, indeks, s01, s02, s03, s04, s05, s06 } from "./app/screens";
@@ -25,8 +27,25 @@ const gate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
   if (!isPreview(host, env) && env.APP_PREVIEW !== "1") return c.text("Tidak ditemukan", 404);
   await next();
   c.header("X-Robots-Tag", "noindex, nofollow");
-  c.header("Cache-Control", "public, max-age=60");
+  c.header("Cache-Control", "private, max-age=60");
+  // Tema warna pilihan pengguna (cookie): disisipkan sebagai atribut data-tema pada <html>, tanpa JavaScript.
+  const tema = temaDipilih(c);
+  if (tema !== "teal" && (c.res.headers.get("content-type") ?? "").includes("text/html")) {
+    const html = (await c.res.text()).replace('<html lang="id">', `<html lang="id" data-tema="${tema}">`);
+    c.res = new Response(html, c.res);
+  }
 };
+const temaDipilih = (c: { req: { raw: Request } }): string => {
+  const v = getCookie(c as never, "tema");
+  return v && Object.prototype.hasOwnProperty.call(TEMA, v) ? v : "teal";
+};
+app.get("/tema/:nama", (c) => {
+  const n = c.req.param("nama");
+  if (!Object.prototype.hasOwnProperty.call(TEMA, n)) return c.text("Tema tidak dikenal", 404);
+  setCookie(c, "tema", n, { path: "/", maxAge: 31536000, sameSite: "Lax", secure: new URL(c.req.url).protocol === "https:" });
+  const k = c.req.query("kembali") ?? "/app/profil";
+  return c.redirect(k.startsWith("/") && !k.startsWith("//") && !k.includes("\\") ? k : "/app/profil", 302);
+});
 app.use("/app", gate);
 app.use("/app/*", gate);
 app.get("/app", (c) => c.html(s01()));
@@ -40,7 +59,7 @@ app.get("/app/pembahasan", (c) => {
 app.get("/app/hasil", (c) => c.html(s05()));
 app.get("/app/guru", (c) => c.html(s06()));
 app.get("/app/tryout", (c) => c.html(belumDibuka("tryout")));
-app.get("/app/profil", (c) => c.html(belumDibuka("profil")));
+app.get("/app/profil", (c) => c.html(belumDibuka("profil", temaDipilih(c))));
 
 app.get("/icon.svg", (c) => c.body(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#087570"/><path d="M9 17l5 5 9-11" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
 app.get("/robots.txt", (c) => c.text(`User-agent: *\nAllow: /\nDisallow: /app\n\nSitemap: ${(c.env.SITE_URL ?? SITE).replace(/\/$/, "")}/sitemap.xml\n`));

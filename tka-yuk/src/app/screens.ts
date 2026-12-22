@@ -1,6 +1,7 @@
 // Enam layar rancangan Tahap 1 (S01 sampai S06) dengan data sintetis berlabel "Contoh data".
 // Tanpa login, tanpa pembayaran, tanpa AI. Rekomendasi "diulang" memakai aturan ambang, bukan AI.
 import { esc } from "../util";
+import { TEMA } from "../tokens";
 import { appPage, icon } from "./layout";
 import { BUTIR, KELAS, LOKASI, SESI, STATUS_TEKS, TINGKAT_TEKS, hitungKelas, hitungSesi, type Lokasi, type Status } from "./data";
 import { barisPita } from "./pita";
@@ -37,16 +38,15 @@ ${sesi.ulang.length ? `<ul class="lokasi">${sesi.ulang.map((k) => `<li><b>${esc(
 
 // ---- S02 Peta (+ tampilan daftar yang dapat diakses) ----
 export function s02(daftar: boolean): string {
-  const node = (l: Lokasi, i: number) => {
-    const inner = `<span class="dot">${l.status === "segera" ? icon("kunci") : l.status === "berjalan" ? icon("main") : `<b>${i + 1}</b>`}</span><span class="nl">${esc(l.nama)}</span><span class="sr">, ${esc(l.mapel)}, ${STATUS_TEKS[l.status].toLowerCase()}</span>`;
+  const node = (l: Lokasi) => {
+    const ik = l.status === "segera" ? icon("kunci") : l.status === "berjalan" ? icon("main") : icon("lingkar");
+    const inner = `${ik}<span class="nl">${esc(l.nama)}</span><span class="sr">, ${esc(l.mapel)}, ${STATUS_TEKS[l.status].toLowerCase()}</span>`;
     const pos = `left:${l.x}%;top:${l.y}%`;
     return l.status === "segera" ? `<span class="node segera" style="${pos}">${inner}</span>` : `<a class="node ${l.status}" style="${pos}" href="/app/latihan">${inner}</a>`;
   };
-  const peta = `<div class="peta"><svg class="bg" viewBox="0 0 100 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-<ellipse class="hill" cx="12" cy="40" rx="30" ry="14"/><ellipse class="hill" cx="92" cy="86" rx="26" ry="16"/><ellipse class="hill" cx="8" cy="128" rx="28" ry="14"/>
-<path class="river" d="M-4 62C30 70 40 56 70 66S104 92 106 100"/><path class="river2" d="M-4 62C30 70 40 56 70 66S104 92 106 100"/>
-<path class="road" d="M30 16C30 32 70 32 70 48C70 64 30 64 30 80C30 96 70 96 70 112C70 128 30 128 30 144"/></svg>
-${LOKASI.map(node).join("")}</div>
+  // Gambar peta Matematika (WebP 640px) sebagai latar; nama lokasi dan tautan dibuat dari HTML di atasnya.
+  const peta = `<div class="peta"><img src="/img/peta-matematika.webp" width="640" height="799" alt="Peta petualangan Matematika: kampung dengan papan angka, jalan setapak menuju pulau pecahan, gunung geometri, dan danau data." fetchpriority="high">
+${LOKASI.filter((l) => l.x !== undefined).map(node).join("")}</div>
 <ul class="legend" aria-label="Arti ikon"><li>${icon("main")} Sedang dikerjakan</li><li>${icon("lingkar")} Belum dimulai</li><li>${icon("kunci")} Segera hadir</li></ul>`;
   const list = `<ol class="lokasi">${LOKASI.map(
     (l, i) => `<li><div class="card"><p class="kode">Lokasi ${i + 1}${l.kode ? ` · ${esc(l.kode)}` : ""}</p><h2>${esc(l.nama)}</h2><p>${mapelChip(l.mapel)} <span class="muted">${esc(l.fokus)}</span></p><p>${statusPill(l.status)}</p>${l.status === "segera" ? "" : `<a class="btn block" href="/app/latihan">${l.status === "berjalan" ? "Lanjutkan" : "Mulai"} ${esc(l.nama)}</a>`}</div></li>`,
@@ -149,17 +149,18 @@ ${k.baris.map((b) => `<tr><th scope="row">${esc(b.nama)}</th><td class="n">${b.s
 }
 
 // ---- Bagian yang belum dibuka ----
-export function belumDibuka(tab: "tryout" | "profil"): string {
+export function belumDibuka(tab: "tryout" | "profil", tema = "teal"): string {
   const t = tab === "tryout" ? "Tryout" : "Profil";
   const isi = tab === "tryout" ? "Tryout dengan timer dari server dibangun di tahap berikutnya." : "Profil anak dan akun keluarga dibangun di tahap berikutnya.";
-  return appPage({ title: t, active: tab, body: `<h1>${t}</h1><section class="card"><p class="status mut">${icon("kunci")} Belum dibuka</p><p>${isi}</p><a class="btn pri" href="/app">Kembali ke petualangan</a></section>` });
+  const warna = tab === "profil" ? `<section class="card"><h2>Warna aplikasi</h2><p class="muted">Pilih warna utama yang kamu suka. Pilihan tersimpan di perangkat ini.</p><ul class="warna">${Object.entries(TEMA).map(([k, v]) => `<li><a href="/tema/${k}?kembali=/app/profil" style="--c:${v.swatch}"${k === tema ? ' aria-current="true"' : ""}><i></i>${esc(v.nama)}${k === tema ? '<span class="sr"> (dipakai)</span>' : ""}</a></li>`).join("")}</ul></section>` : "";
+  return appPage({ title: t, active: tab, body: `<h1>${t}</h1><section class="card"><p class="status mut">${icon("kunci")} Belum dibuka</p><p>${isi}</p><a class="btn pri" href="/app">Kembali ke petualangan</a></section>${warna}` });
 }
 
 // ---- Indeks layar (untuk review) ----
 export function indeks(): string {
   const items: Array<[string, string, string]> = [
     ["/app", "S01 Beranda anak", "Misi aktif, perjalanan, yang perlu diulang"],
-    ["/app/peta", "S02 Peta petualangan", "Peta bergambar dengan lima lokasi"],
+    ["/app/peta", "S02 Peta petualangan", "Peta bergambar Matematika dengan empat lokasi"],
     ["/app/peta?lihat=daftar", "S02 Peta, tampilan daftar", "Versi daftar untuk pembaca layar dan keyboard"],
     ["/app/latihan", "S03 Latihan", "Satu butir contoh dengan diagram pecahan"],
     ["/app/pembahasan?pilih=0", "S04 Pembahasan (jawaban salah)", "Pilihan A, belum tepat"],

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "../tka-yuk/src/index.ts";
 import { PAKET } from "../tka-yuk/src/latihan-paket.ts";
-import { TOKENS_CSS, TOKEN_PAIRS } from "../tka-yuk/src/tokens.ts";
+import { TEMA, TEMA_PAIRS, TOKENS_CSS, TOKEN_PAIRS } from "../tka-yuk/src/tokens.ts";
 import { BUTIR, hitungKelas, hitungSesi } from "../tka-yuk/src/app/data.ts";
 import { pita } from "../tka-yuk/src/app/pita.ts";
 
@@ -121,10 +121,10 @@ test("tka-yuk: radio tetap terlihat di peramban tanpa :has() (cadangan @supports
 test("tka-yuk: S02 peta punya tampilan daftar setara, lokasi terkunci bukan tautan", async () => {
   const peta = await (await get("/app/peta", PREVIEW)).text();
   assert.equal((peta.match(/class="node segera"/g) ?? []).length, 3);
-  assert.equal((peta.match(/<a class="node /g) ?? []).length, 2);
-  assert.ok(peta.includes('aria-hidden="true" focusable="false"><ellipse') || peta.includes('class="bg"'));
+  assert.ok(peta.includes('src="/img/peta-matematika.webp"') && /alt="Peta petualangan Matematika/.test(peta));
+  assert.equal((peta.match(/<a class="node /g) ?? []).length, 1);
   const daftar = await (await get("/app/peta?lihat=daftar", PREVIEW)).text();
-  assert.equal((daftar.match(/<li><div class="card">/g) ?? []).length, 5);
+  assert.equal((daftar.match(/<li><div class="card">/g) ?? []).length, 6);
   assert.ok(daftar.includes('aria-current="true">Daftar'));
 });
 
@@ -174,4 +174,23 @@ test("tka-yuk: token memakai teal #087570 dan kuning #FFC94D; kontras semua pasa
     }
   }
   assert.ok(!/gradient|blur\(|backdrop-filter|box-shadow:[^;]*rgba\(\s*\d+,\s*\d+,\s*\d+,\s*\.[3-9]/.test(TOKENS_CSS));
+});
+
+test("tka-yuk: tema warna utama lolos kontras di terang dan gelap, dan pilihan tersimpan lewat cookie", async () => {
+  const { light, dark } = parseVars(TOKENS_CSS);
+  for (const [k, t] of Object.entries(TEMA)) {
+    for (const [mode, base, over] of [["terang", light, t.light], ["gelap", dark, t.dark]] as const) {
+      const v = { ...base, ...over };
+      for (const p of TEMA_PAIRS) assert.ok(ratio(v[p.fg], v[p.bg]) >= p.min, `${k} ${mode}: ${p.name} ${v[p.fg]} di ${v[p.bg]} = ${ratio(v[p.fg], v[p.bg]).toFixed(2)}`);
+    }
+  }
+  // tema tidak dikenal ditolak; pengalihan hanya ke jalur lokal
+  assert.equal((await get("/tema/neon", PREVIEW)).status, 404);
+  const r = await app.request(PREVIEW + "/tema/ungu?kembali=//evil.example", {}, { SITE_URL: PROD });
+  assert.equal(r.status, 302); assert.equal(r.headers.get("location"), "/app/profil");
+  assert.ok((r.headers.get("set-cookie") ?? "").includes("tema=ungu"));
+  const h = await (await app.request(PREVIEW + "/app/profil", { headers: { cookie: "tema=ungu" } }, { SITE_URL: PROD })).text();
+  assert.ok(h.includes('<html lang="id" data-tema="ungu">') && h.includes('aria-current="true"'));
+  const d = await (await app.request(PREVIEW + "/app/profil", { headers: { cookie: "tema=hack\"><script>" } }, { SITE_URL: PROD })).text();
+  assert.ok(!d.includes('<html lang="id" data-tema=') && !d.includes("<script>"));
 });

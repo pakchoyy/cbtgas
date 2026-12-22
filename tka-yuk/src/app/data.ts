@@ -4,21 +4,22 @@ export const CONTOH_LABEL = "Contoh data";
 export const CONTOH_NOTE = "Tampilan rancangan dengan data buatan, bukan hasil siswa sungguhan.";
 
 export type Status = "berjalan" | "belum" | "segera";
-export type Lokasi = { id: string; nama: string; mapel: "Matematika" | "Bahasa Indonesia"; fokus: string; kode?: string; status: Status; x: number; y: number };
+export type Lokasi = { id: string; nama: string; mapel: "Matematika" | "Bahasa Indonesia"; fokus: string; kode?: string; status: Status; x?: number; y?: number };
 // Hanya dua misi yang punya isi (kode seed dari paket desain). Tiga lokasi lain hanya penanda "segera hadir"; nama lokasi adalah contoh.
 export const LOKASI: Lokasi[] = [
-  { id: "pasar", nama: "Pasar Pecahan", mapel: "Matematika", fokus: "Pecahan senilai", kode: "MATH-FRAC-01", status: "berjalan", x: 30, y: 10 },
-  { id: "rumah", nama: "Rumah Bukti", mapel: "Bahasa Indonesia", fokus: "Bukti dalam teks", kode: "INDO-EVIDENCE-01", status: "belum", x: 70, y: 30 },
-  { id: "kampung", nama: "Kampung Bangun", mapel: "Matematika", fokus: "Geometri dan pengukuran", status: "segera", x: 30, y: 50 },
-  { id: "menara", nama: "Menara Cerita", mapel: "Bahasa Indonesia", fokus: "Teks bacaan", status: "segera", x: 70, y: 70 },
-  { id: "taman", nama: "Taman Data", mapel: "Matematika", fokus: "Data", status: "segera", x: 30, y: 90 },
+  { id: "kampung", nama: "Kampung Bilangan", mapel: "Matematika", fokus: "Nilai tempat bilangan", status: "segera", x: 55, y: 85 },
+  { id: "pulau", nama: "Pulau Pecahan", mapel: "Matematika", fokus: "Pecahan senilai", kode: "MATH-FRAC-01", status: "berjalan", x: 77, y: 51 },
+  { id: "gunung", nama: "Gunung Geometri", mapel: "Matematika", fokus: "Geometri dan pengukuran", status: "segera", x: 31, y: 33 },
+  { id: "danau", nama: "Danau Data", mapel: "Matematika", fokus: "Data", status: "segera", x: 72, y: 19 },
+  { id: "rumah", nama: "Rumah Bukti", mapel: "Bahasa Indonesia", fokus: "Bukti dalam teks", kode: "INDO-EVIDENCE-01", status: "belum" },
+  { id: "menara", nama: "Menara Cerita", mapel: "Bahasa Indonesia", fokus: "Teks bacaan", status: "segera" },
 ];
 export const STATUS_TEKS: Record<Status, string> = { berjalan: "Sedang dikerjakan", belum: "Belum dimulai", segera: "Segera hadir" };
 
 // Butir contoh (status DRAFT: belum ditelaah pendidik). Pilihan salah dibuat dari kesalahan yang lazim.
 export const BUTIR = {
   kode: "MATH-FRAC-01",
-  misi: "Pasar Pecahan",
+  misi: "Pulau Pecahan",
   tag: "Bilangan · Level 1",
   status: "DRAFT, belum ditelaah pendidik",
   bagian: 8,
@@ -43,7 +44,7 @@ export const BUTIR = {
 
 // Hasil satu sesi contoh (6 butir). skill menentukan kelompok; hasil: b = benar, s = salah, k = kosong.
 export const SESI = {
-  misi: "Pasar Pecahan",
+  misi: "Pulau Pecahan",
   butir: [
     { skill: "Pecahan senilai", h: "b" },
     { skill: "Pecahan senilai", h: "b" },
@@ -71,7 +72,7 @@ export function hitungSesi(s = SESI) {
 // Kelas contoh untuk laporan guru. Nama sengaja "Siswa A" dan seterusnya, bukan nama orang.
 export const KELAS = {
   nama: "Kelas contoh 6A",
-  misi: "Pasar Pecahan",
+  misi: "Pulau Pecahan",
   skills: ["Pecahan senilai", "Menjumlah pecahan"],
   perSkill: 3,
   siswa: [

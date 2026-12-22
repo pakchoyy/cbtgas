@@ -52,5 +52,9 @@
 > Lanjut Tahap 2 saja (Belajar lengkap: impor dua misi seed `MATH-FRAC-01` dan `INDO-EVIDENCE-01` berstatus DRAFT, alur materi, contoh, latihan bertingkat petunjuk, independent check, hasil, tips, Buku Ulanganku lokal berlabel demo). Berhenti untuk review. Keputusan saya: [penelaah pendidik: …] [koreksi desain Tahap 1: …]
 
 
-## Revisi visual Tahap 1: neo-brutalism ramah anak
-Atas permintaan pemilik ("masih generik"): token, CSS aplikasi, dan CSS landing ditulis ulang. Garis 3px, bayangan keras 4px tanpa blur, warna isi datar (kuning, biru langit, merah muda, mint), tombol "ditekan" saat aktif, tab aktif berupa pil kuning. Tanpa gradien/kaca/glow, font sistem. Audit ulang 132 kombinasi (11 halaman x 6 lebar x 2 mode): 0 masalah, axe 0 pelanggaran. 119 tes lolos. Lembar: `neobrut-*.jpg`. Belum dideploy.
+## Revisi visual Tahap 1: gaya buku cerita (menggantikan neo-brutalism)
+Atas pilihan pemilik setelah melihat pratinjau 9 gaya dan ilustrasi peta buatannya. Token, CSS aplikasi, dan CSS landing ditulis ulang: kertas krem, kartu lembut berbayangan hangat, tombol teal "berlantai", jawaban terpilih kuning hangat, skor sebagai medali. Tanpa gradien sebagai gaya (hanya bayangan), tanpa kaca/glow, font sistem.
+- **Peta Matematika bergambar:** `public/img/peta-matematika.webp` (640x799, 110 KB, dari ilustrasi pemilik; tulisan bawaan gambar dihapus dengan inpainting, label dan tautan dibuat dari HTML). Empat lokasi: Kampung Bilangan, Pulau Pecahan (berjalan), Gunung Geometri, Danau Data. Nama lokasi lain (Rumah Bukti, Menara Cerita) hanya di tampilan daftar. Misi contoh sekarang bernama Pulau Pecahan.
+- **Tema warna utama:** Teal (bawaan), Ungu, Oranye, Biru. Dipilih di Profil, disimpan lewat cookie `tema` (tanpa JavaScript), diterapkan sebagai `data-tema` pada `<html>`. Kontras tiap tema dites di terang dan gelap. Landing tetap teal (di-cache publik).
+- **Pemeriksaan:** 120 tes lolos; audit 132 kombinasi (11 halaman x 6 lebar x 2 mode) 0 masalah; axe 0 pelanggaran; target sentuh >= 44px.
+- **Perlu diketahui:** hak pakai gambar (bila dibuat dengan AI) belum dikonfirmasi; gambar final sebaiknya dibuat tanpa tulisan dan dengan gaya seragam untuk semua lokasi. Peta Bahasa Indonesia belum ada. Belum dideploy, main tidak disentuh.
