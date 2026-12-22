@@ -50,3 +50,7 @@
 
 **Next stage prompt:**
 > Lanjut Tahap 2 saja (Belajar lengkap: impor dua misi seed `MATH-FRAC-01` dan `INDO-EVIDENCE-01` berstatus DRAFT, alur materi, contoh, latihan bertingkat petunjuk, independent check, hasil, tips, Buku Ulanganku lokal berlabel demo). Berhenti untuk review. Keputusan saya: [penelaah pendidik: …] [koreksi desain Tahap 1: …]
+
+
+## Revisi visual Tahap 1: neo-brutalism ramah anak
+Atas permintaan pemilik ("masih generik"): token, CSS aplikasi, dan CSS landing ditulis ulang. Garis 3px, bayangan keras 4px tanpa blur, warna isi datar (kuning, biru langit, merah muda, mint), tombol "ditekan" saat aktif, tab aktif berupa pil kuning. Tanpa gradien/kaca/glow, font sistem. Audit ulang 132 kombinasi (11 halaman x 6 lebar x 2 mode): 0 masalah, axe 0 pelanggaran. 119 tes lolos. Lembar: `neobrut-*.jpg`. Belum dideploy.

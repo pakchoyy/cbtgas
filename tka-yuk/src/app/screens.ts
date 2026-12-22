@@ -20,7 +20,7 @@ export function s01(): string {
   const segera = LOKASI.filter((l) => l.status === "segera").length;
   return appPage({
     title: "Beranda anak", active: "petualangan",
-    body: `<h1>Halo! Yuk lanjutkan petualanganmu</h1>
+    body: `<h1>Halo! Yuk lanjutkan <mark>petualanganmu</mark></h1>
 <section class="card soft" aria-labelledby="misi"><p class="kode">Misi yang sedang jalan · ${esc(aktif.kode!)}</p><h2 id="misi">${esc(aktif.nama)}</h2>
 <p>${mapelChip(aktif.mapel)} <span class="muted">${esc(aktif.fokus)}</span></p>
 <a class="btn pri block" href="/app/latihan">Lanjutkan misi</a></section>
@@ -42,10 +42,10 @@ export function s02(daftar: boolean): string {
     const pos = `left:${l.x}%;top:${l.y}%`;
     return l.status === "segera" ? `<span class="node segera" style="${pos}">${inner}</span>` : `<a class="node ${l.status}" style="${pos}" href="/app/latihan">${inner}</a>`;
   };
-  const peta = `<div class="peta"><svg class="bg" viewBox="0 0 100 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+  const peta = `<div class="peta"><svg class="bg" viewBox="0 0 100 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
 <ellipse class="hill" cx="12" cy="40" rx="30" ry="14"/><ellipse class="hill" cx="92" cy="86" rx="26" ry="16"/><ellipse class="hill" cx="8" cy="128" rx="28" ry="14"/>
-<path class="river" d="M-4 62C30 70 40 56 70 66S104 92 106 100"/>
-<path class="road" d="M30 15C30 30 70 30 70 45C70 60 30 60 30 75C30 90 70 90 70 105C70 120 30 120 30 135"/></svg>
+<path class="river" d="M-4 62C30 70 40 56 70 66S104 92 106 100"/><path class="river2" d="M-4 62C30 70 40 56 70 66S104 92 106 100"/>
+<path class="road" d="M30 16C30 32 70 32 70 48C70 64 30 64 30 80C30 96 70 96 70 112C70 128 30 128 30 144"/></svg>
 ${LOKASI.map(node).join("")}</div>
 <ul class="legend" aria-label="Arti ikon"><li>${icon("main")} Sedang dikerjakan</li><li>${icon("lingkar")} Belum dimulai</li><li>${icon("kunci")} Segera hadir</li></ul>`;
   const list = `<ol class="lokasi">${LOKASI.map(
