@@ -118,9 +118,6 @@ ${FMT_JS}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=optional" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese:wght@400;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" crossorigin="anonymous" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
 <script>
   // Catat listener yang dipasang script halaman di document/window/body, supaya
   // softReload() bisa melepasnya sebelum menjalankan ulang script halaman.
@@ -256,7 +253,7 @@ ${INSTALL_SHEET}
       const run = document.createElement('script'); run.textContent = '(function () {\\n' + code + '\\n})();';
       document.body.appendChild(run); run.remove();
       window.__rec = false;
-      if (window.renderMathInElement) renderMathInElement(nm, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false });
+      mathIn(nm);
       scrollTo(0, y);
     } catch (_) { window.__rec = false; location.reload(); }
   };
@@ -1554,10 +1551,10 @@ pages.get("/app/students", async (c) => {
 
       // Excel: template (Nama, Kelas, NISN) dan impor
       const loadXlsx = () => window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, no) => {
+        toast('Menyiapkan Excel…', 'info');
         const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
         sc.onload = () => ok(window.XLSX); sc.onerror = () => no(new Error('Gagal memuat pembaca Excel. Periksa koneksi.')); document.head.appendChild(sc);
       });
-      (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => loadXlsx().catch(() => {}));
       $('#btnTpl')?.addEventListener('click', async () => {
         const X = await loadXlsx();
         const ws = X.utils.aoa_to_sheet([['Nama', 'Kelas', 'NISN'], ['Andi Saputra', '7A', ''], ['Siti Aminah', '7A', '0012345678'], ['Budi Hartono', '7B', '']]);
@@ -4398,7 +4395,7 @@ Jawaban: B
       const L = 'ABCDEF';
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
       const $ = (id) => document.getElementById(id);
-      const math = (el) => { if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError: false }); };
+      const math = window.mathIn;
       TYPES.forEach(([k, v]) => $('ft').insertAdjacentHTML('beforeend', '<option value="' + k + '">' + v + '</option>'));
       D.cats.forEach((c) => $('catList').insertAdjacentHTML('beforeend', '<option value="' + esc(c.name) + '">'));
       // Tampilan awal "Soal saya": kartu per kategori. Ketuk kartu → daftar soalnya.
@@ -4737,7 +4734,7 @@ Jawaban: B
       function drawPrev() {
         const v = $('eText').value, box = $('eTextPrev');
         box.hidden = !/\\*|__|~|\\^|\\d\\/\\d|\\$/.test(v);
-        if (!box.hidden) { const d = box.querySelector('div'); d.innerHTML = fmtText(v); if (window.renderMathInElement) renderMathInElement(d, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); }
+        if (!box.hidden) { const d = box.querySelector('div'); d.innerHTML = fmtText(v); mathIn(d); }
       }
       $('eText').addEventListener('input', drawPrev);
       function wrapSel(ta, w) {
