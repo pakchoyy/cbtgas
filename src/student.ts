@@ -1278,9 +1278,7 @@ student.get("/s/take/:sid", async (c) => {
         } else if (q.type === 'isian') {
           const inp = document.createElement('input'); inp.type = 'text';
           inp.placeholder = 'Ketik jawaban…'; inp.value = (A[q.id] && A[q.id].text) || '';
-          let t; inp.addEventListener('input', () => {
-            clearTimeout(t); t = setTimeout(() => save(q.id, { text: inp.value }), 400);
-          });
+          inp.addEventListener('input', () => save(q.id, { text: inp.value }));
           el.appendChild(inp);
         } else if (q.type === 'dinamis_hitung') {
           // Nilai {a,b} sudah pre-populated di answer saat start. Render
@@ -1291,9 +1289,7 @@ student.get("/s/take/:sid", async (c) => {
           const inp = document.createElement('input');
           inp.type = 'number'; inp.step = 'any';
           inp.placeholder = 'Jawaban (angka)'; inp.value = (A[q.id] && A[q.id].text) || '';
-          let t2; inp.addEventListener('input', () => {
-            clearTimeout(t2); t2 = setTimeout(() => save(q.id, { text: inp.value }), 400);
-          });
+          inp.addEventListener('input', () => save(q.id, { text: inp.value }));
           el.appendChild(inp);
         } else if (q.type === 'simulasi') {
           // Render HTML simulasi di iframe sandbox. Siswa simpan jawaban via
@@ -1314,9 +1310,7 @@ student.get("/s/take/:sid", async (c) => {
           const ta2 = document.createElement('textarea'); ta2.rows = 3;
           ta2.style.cssText = 'width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit';
           ta2.placeholder = 'Tambahan penjelasan…'; ta2.value = (A[q.id] && A[q.id].note) || '';
-          let t3; ta2.addEventListener('input', () => {
-            clearTimeout(t3); t3 = setTimeout(() => save(q.id, { note: ta2.value, text: A[q.id]?.text ?? '' }), 400);
-          });
+          ta2.addEventListener('input', () => save(q.id, { note: ta2.value, text: A[q.id]?.text ?? '' }));
           noteWrap.appendChild(ta2);
           wrap.appendChild(noteWrap);
           el.appendChild(wrap);
@@ -1324,9 +1318,7 @@ student.get("/s/take/:sid", async (c) => {
           const ta = document.createElement('textarea'); ta.rows = 6;
           ta.style.cssText = 'width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;resize:vertical';
           ta.placeholder = 'Tuliskan jawaban Anda…'; ta.value = (A[q.id] && A[q.id].text) || '';
-          let t; ta.addEventListener('input', () => {
-            clearTimeout(t); t = setTimeout(() => save(q.id, { text: ta.value }), 500);
-          });
+          ta.addEventListener('input', () => save(q.id, { text: ta.value }));
           el.appendChild(ta);
         } else if (q.type === 'pgk_centang') {
           const sel = Array.isArray(A[q.id] && A[q.id].selected) ? A[q.id].selected.slice() : [];
@@ -1385,7 +1377,7 @@ student.get("/s/take/:sid", async (c) => {
             if (pick === null) { if (pairs.some((x) => x[1] === k)) { pairs = pairs.filter((x) => x[1] !== k); commit(); } return; }
             pairs = pairs.filter((x) => x[0] !== pick && x[1] !== k); pairs.push([pick, k]); pick = null; commit(); });
           el.appendChild(box);
-          setTimeout(paint, 0); setTimeout(paint, 250); addEventListener('resize', paint);
+          new ResizeObserver(paint).observe(box); // garis ikut posisi saat ukuran berubah (layar diputar, font/rumus termuat)
         }
         // Tombol hint umum (semua tipe). Pakai hint kurangi 50% poin soal ini.
         if (q.content.hint) {
@@ -1399,24 +1391,30 @@ student.get("/s/take/:sid", async (c) => {
             if (!(await ask('Menggunakan hint mengurangi 50% poin soal ini. Lanjut?'))) return;
             alert('Hint: ' + q.content.hint);
             save(q.id, { hint_used: true });
+            hintBtn.disabled = true; hintBtn.textContent = 'Petunjuk sudah dipakai';
           };
           el.appendChild(hintBtn);
         }
         qbox.appendChild(el);
         renderMath(el);
-        const nAns = Q.filter((qq) => hasAnswer(qq.id)).length;
-        document.getElementById('progTxt').textContent = nAns + '/' + Q.length;
-        document.getElementById('progBar').style.width = (nAns / Q.length * 100) + '%';
         const rg = document.getElementById('ragu'); rg.setAttribute('aria-pressed', String(F.has(q.id)));
         document.getElementById('prev').disabled = i === 0;
         document.getElementById('next').textContent = i === Q.length - 1 ? 'Selesai' : 'Berikutnya ›';
-        nav.innerHTML = '';
+        paintNav();
+      }
+      // Progres dan warna nomor soal. Dipisah dari render() supaya menyimpan jawaban tidak membangun ulang soal
+      // (kotak isian yang sedang diketik kehilangan fokus bila dibuat ulang).
+      const navBtns = Q.map((_, k) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = k + 1;
+        b.addEventListener('click', () => { i = k; document.getElementById('grid').close(); render(); window.scrollTo(0, 0); });
+        nav.appendChild(b); return b;
+      });
+      function paintNav() {
+        const nAns = Q.filter((qq) => hasAnswer(qq.id)).length;
+        document.getElementById('progTxt').textContent = nAns + '/' + Q.length;
+        document.getElementById('progBar').style.width = (nAns / Q.length * 100) + '%';
         Q.forEach((qq, k) => {
-          const b = document.createElement('button'); b.textContent = k+1;
-          if (F.has(qq.id)) b.className = 'flag'; else if (hasAnswer(qq.id)) b.className = 'ans';
-          if (k === i) b.className = (b.className + ' cur').trim();
-          b.addEventListener('click', () => { i = k; document.getElementById('grid').close(); render(); window.scrollTo(0, 0); });
-          nav.appendChild(b);
+          navBtns[k].className = ((F.has(qq.id) ? 'flag' : hasAnswer(qq.id) ? 'ans' : '') + (k === i ? ' cur' : '')).trim();
         });
       }
       // Antrian jawaban offline di localStorage. Setiap jawaban paling baru
@@ -1466,7 +1464,7 @@ student.get("/s/take/:sid", async (c) => {
         b.textContent = n && !navigator.onLine ? (n + ' jawaban belum terkirim') : '';
       }
       async function save(qid, payload) {
-        A[qid] = Object.assign({}, A[qid] || {}, payload); render();
+        A[qid] = Object.assign({}, A[qid] || {}, payload); paintNav();
         const q = Q.find((x) => x.id === qid);
         let outPayload = Object.assign({ question_id: qid }, payload);
         if (q && q.perm && typeof payload.index === 'number') outPayload.index = q.perm[payload.index];
