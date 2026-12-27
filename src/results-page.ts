@@ -250,7 +250,7 @@ export const RESULTS_CSS = `
     .hbr, .ri summary { grid-template-columns: 64px 1fr auto; }
   }
   @media print {
-    .bnav, .side, .mbar, .rf, .ract, .rkkm, .rmk, .crumb, .pg, .alt summary, .yk-toasts, .bgy-promo, .rlive .btn { display:none !important; }
+    .bnav, .side, .mbar, .rf, .ract, .rkkm, .rmk, .crumb, .pg, .alt summary, .yk-toasts, .rlive .btn { display:none !important; }
     .card { box-shadow: none !important; break-inside: avoid; } .rgrid { grid-template-columns: 1fr; } body { background: #fff; }
     .rt thead { display: table-header-group !important; }
   }

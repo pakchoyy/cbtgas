@@ -10,7 +10,6 @@ import { requireStaff, requireOwner, type AuthBindings } from "./auth";
 import { certPage, cleanCertStyle } from "./cert";
 import { MAPEL, paketById } from "./latihan-paket";
 import { latihanPage } from "./student";
-import { PROMO_JS } from "./promo";
 import { SHOTS } from "./shots";
 import { loadResults, aggregateResults } from "./results";
 import { resultsBody, RESULTS_CSS } from "./results-page";
@@ -51,7 +50,7 @@ ${role === "owner" ? "" : `<nav class="bnav" aria-label="Menu utama">
 <aside class="side" id="side">
   <a class="brand" href="/app" aria-label="CBT Yuk, beranda">${LOGO}</a>
   <nav class="nav" aria-label="Utama">
-    <div class="nav-main">${nav.map(([href, label, d]) => `<a href="${href}">${icon(d)}<span data-i18n-src="${label}">${label}</span></a>`).join("")}</div>
+    <div class="nav-main">${nav.map(([href, label, d]) => `<a href="${href}">${icon(d)}<span>${label}</span></a>`).join("")}</div>
   </nav>
   <div class="side-foot">
     <a class="ghost" href="/panduan">${icon("M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 7h8M8 11h6")}<span>Petunjuk</span></a>
@@ -133,32 +132,7 @@ ${FMT_JS}
   // Terapkan tema sebelum render agar tidak flash.
   (function(){ try { var t = localStorage.getItem('theme');
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-    var l = localStorage.getItem('lang');
-    if (l) document.documentElement.lang = l;
   } catch(e){} })();
-  // Translation map untuk UI label dengan atribut data-i18n.
-  const I18N = {
-    en: {
-      'Keluar':'Logout', 'Kelola staf':'Manage staff', 'Audit log':'Audit log',
-      'Reset PIN siswa':'Reset student PIN', 'Beranda':'Home', 'Ujian':'Exams',
-      'Rangkaian':'Series', 'Bank soal':'Question bank', 'Bacaan':'Passages',
-      'Kategori':'Categories', 'Reset PIN':'PIN resets', 'Siswa & kelas':'Students & classes', 'Staf':'Staff', 'Bank publik':'Public banks', 'Operasi massal':'Bulk actions', 'Backup & pulihkan':'Backup & restore',
-      'Daftar siswa':'Student list', 'Tambah siswa':'Add student',
-      'Tambah kelas':'Add class', 'Kelas':'Classes', 'Siswa':'Students',
-      'Download CSV':'Download CSV', 'Live monitoring':'Live monitoring',
-      'Mode lab komputer':'Lab mode', 'Analisis butir soal':'Item analysis',
-      'Rekap skor sekolah (CSV)':'School score recap (CSV)',
-      'Backup JSON':'Backup JSON', 'Restore':'Restore',
-      'Kelola ujian':'Manage exams', 'Import CSV':'Import CSV',
-    },
-  };
-  function applyI18n(lang) {
-    document.documentElement.lang = lang;
-    document.querySelectorAll('[data-i18n-src]').forEach((el) => {
-      const src = el.getAttribute('data-i18n-src');
-      el.textContent = (lang === 'en' && I18N.en[src]) || src;
-    });
-  }
 </script>
 <style>${SHARED_CSS}
   /* Staf app shell: sidebar kiri, konten kanan */
@@ -302,7 +276,7 @@ ${INSTALL_SHEET}
     scrim?.addEventListener('click', () => setNav(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setNav(false); });
   })();
-  // Tema: sistem terang gelap sistem. Bahasa: id ↔ en.
+  // Tema: terang / gelap.
   document.querySelectorAll('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark' ||
       (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -310,16 +284,8 @@ ${INSTALL_SHEET}
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('theme', next); } catch (_) {}
   }));
-  document.getElementById('toggleLang')?.addEventListener('click', () => {
-    let cur = 'id'; try { cur = localStorage.getItem('lang') || 'id'; } catch (_) {}
-    const next = cur === 'id' ? 'en' : 'id';
-    try { localStorage.setItem('lang', next); } catch (_) {}
-    applyI18n(next);
-  });
-  try { applyI18n(localStorage.getItem('lang') || 'id'); } catch (_) {}
 </script>
 ${UI_JS}
-${PROMO_JS}
 </body>
 </html>`;
 
@@ -832,18 +798,17 @@ pages.get("/", async (c) => {
 
 // ===== Halaman hukum (dibutuhkan layar persetujuan Google) =====
 const CONTACT = "admin@bantuguruyuk.web.id";
-const UPDATED = "28 Oktober 2026";
-const legalPage = (title: string, body: string) => base(title, `
+const legalPage = (title: string, updated: string, body: string) => base(title, `
   <div style="padding:20px 0"><a class="brand" href="/">${LOGO}</a></div>
   <article class="card legal" style="max-width:760px;margin:8px auto 0;padding:32px">
     <h1>${title}</h1>
-    <p class="muted">Terakhir diperbarui: ${UPDATED}</p>
+    <p class="muted">Terakhir diperbarui: ${updated}</p>
     ${body}
   </article>
   <style>.legal h2{margin-top:26px}.legal li{margin:6px 0}.legal ul{padding-left:20px}</style>
 `, { nav: false });
 
-pages.get("/privasi", (c) => c.html(legalPage("Kebijakan Privasi", `
+pages.get("/privasi", (c) => c.html(legalPage("Kebijakan Privasi", "27 Desember 2026", `
   <p>CBT Yuk adalah layanan ujian berbasis komputer (CBT) untuk sekolah. Halaman ini menjelaskan data apa yang kami simpan, untuk apa, dan hak Anda atasnya.</p>
 
   <h2>Data yang kami simpan</h2>
@@ -864,8 +829,7 @@ pages.get("/privasi", (c) => c.html(legalPage("Kebijakan Privasi", `
 
   <h2>Pihak ketiga yang memproses data</h2>
   <ul>
-    <li>Cloudflare, untuk menjalankan aplikasi dan jaringannya.</li>
-    <li>Neon, untuk basis data.</li>
+    <li>Cloudflare, untuk menjalankan aplikasi, jaringan, dan basis data.</li>
     <li>Google, hanya untuk fitur masuk dengan Google.</li>
     <li>Resend, hanya bila sekolah mengirim email (rapor atau undangan).</li>
   </ul>
@@ -883,7 +847,7 @@ pages.get("/privasi", (c) => c.html(legalPage("Kebijakan Privasi", `
   <p>Pertanyaan atau permintaan terkait data: <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>
 `)));
 
-pages.get("/syarat", (c) => c.html(legalPage("Syarat Layanan", `
+pages.get("/syarat", (c) => c.html(legalPage("Syarat Layanan", "28 Oktober 2026", `
   <p>Dengan memakai CBT Yuk, Anda menyetujui syarat berikut.</p>
 
   <h2>Layanan</h2>
