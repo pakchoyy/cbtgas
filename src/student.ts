@@ -67,9 +67,6 @@ ${FMT_JS}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=optional" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese:wght@400;700&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" crossorigin="anonymous" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
 <script>(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <style>${SHARED_CSS}
   /* Halaman siswa: tarik-ke-bawah tidak memuat ulang ujian; konten menjauhi poni saat HP miring. */
@@ -1193,12 +1190,8 @@ student.get("/s/take/:sid", async (c) => {
       const mdRender = (s) => window.fmtText(s);
       // Gambar pada pilihan jawaban (opsional), sejajar dengan options.
       const optImg = (q, k) => { const u = q.content.option_images && q.content.option_images[k]; return u && /^data:image[/]/.test(u) ? '<img class="oimg" alt="Gambar pilihan ' + 'ABCDEF'[k] + '" src="' + u + '">' : ''; };
-      function renderMath(el) {
-        if (window.renderMathInElement) renderMathInElement(el, {
-          delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],
-          throwOnError: false,
-        });
-      }
+      // Ada soal berumus: ambil KaTeX sekarang, supaya tetap tampil bila internet putus di tengah ujian.
+      if (JSON.stringify(Q).includes('$')) loadMath().then(() => Promise.all(['1em KaTeX_Main', 'italic 1em KaTeX_Math', '1em KaTeX_Size1'].map((f) => document.fonts.load(f)))).catch(() => {});
       function hasAnswer(qid) {
         const a = A[qid]; if (!a) return false;
         if (typeof a.index === 'number') return true;
@@ -1396,7 +1389,7 @@ student.get("/s/take/:sid", async (c) => {
           el.appendChild(hintBtn);
         }
         qbox.appendChild(el);
-        renderMath(el);
+        mathIn(el);
         const rg = document.getElementById('ragu'); rg.setAttribute('aria-pressed', String(F.has(q.id)));
         document.getElementById('prev').disabled = i === 0;
         document.getElementById('next').textContent = i === Q.length - 1 ? 'Selesai' : 'Berikutnya ›';
@@ -2089,7 +2082,8 @@ export function latihanPage(p: { id: string; title: string; sub?: string; minute
         if (q.t === 'pg') return a === q.ans;
         if (q.t === 'mcma') return a.length === q.ans.length && q.ans.every((x) => a.includes(x));
         return q.ans.every((x, j) => a[j] === x); };
-      const math = (el) => { if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false }); };
+      const math = window.mathIn;
+      if (JSON.stringify(Q).includes('$')) loadMath().catch(() => {});
       const head = (q) => (q.stim ? '<div class="lt-stim">' + P.stims[q.stim] + '</div>' : '') + (q.fig || '');
       function render() {
         const k = st.i, q = Q[k];

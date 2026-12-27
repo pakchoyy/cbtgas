@@ -131,6 +131,20 @@ export const FMT_JS = `<style>${FRAC_CSS}</style><script>
     .replace(/\\*\\*([^*]+?)\\*\\*/g, '<b>$1</b>').replace(/__([^_]+?)__/g, '<u>$1</u>').replace(/~~([^~]+?)~~/g, '<s>$1</s>')
     .replace(/\\*([^*\\s][^*]*?)\\*/g, '<i>$1</i>').replace(/\\^([^\\^\\s]{1,20})\\^/g, '<sup>$1</sup>').replace(/~([^~\\s]{1,20})~/g, '<sub>$1</sub>'))))
     .replace(/\\n/g, '<br>');
+  // Rumus $...$: KaTeX (± 67 KB) diunduh hanya bila ada teks yang memuat "$". Gagal unduh = dicoba lagi pada pemanggilan berikutnya.
+  (function () {
+    const B = 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/'; let ready = null;
+    const add = (tag, attrs) => new Promise((ok, no) => { const x = Object.assign(document.createElement(tag), { crossOrigin: 'anonymous' }, attrs);
+      x.onload = ok; x.onerror = () => { x.remove(); no(new Error('KaTeX gagal dimuat')); }; document.head.appendChild(x); });
+    window.loadMath = () => ready || (ready = Promise.all([add('link', { rel: 'stylesheet', href: B + 'katex.min.css' }),
+      add('script', { src: B + 'katex.min.js' }).then(() => add('script', { src: B + 'contrib/auto-render.min.js' }))]).catch((e) => { ready = null; throw e; }));
+    const hasMath = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) if (w.currentNode.nodeValue.includes('$') && !w.currentNode.parentNode.closest('script, style, textarea, code, pre')) return true;
+      return false; };
+    window.mathIn = (el) => { if (hasMath(el)) window.loadMath().then(() => window.renderMathInElement(el, { throwOnError: false,
+      delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }] })).catch(() => {}); };
+    addEventListener('DOMContentLoaded', () => window.mathIn(document.body));
+  })();
 </script>`;
 
 export const UI_JS = `<script>
